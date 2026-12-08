@@ -16,7 +16,7 @@ is linked to this session. Use `watchcat.pr_status` to check CI and reviews.
 | Tool | What it does |
 |---|---|
 | `watch_pr(pr?, session_id?)` | watch the PR and link it to the calling session |
-| `pr_status(pr?)` | CI result, failing checks, review state, unresolved threads, recent CI runs |
+| `pr_status(pr?)` | PR status and CI status (tracked separately), failing checks, review state, unresolved threads, recent CI runs |
 | `my_prs(session_id?)` | PRs linked to the session |
 | `check_now(pr?)` | re-check now, e.g. after a push |
 | `unwatch_pr(pr?)` | unlink and pause (history kept) |

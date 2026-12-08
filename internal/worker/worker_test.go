@@ -67,7 +67,7 @@ func TestPRCheckFansOutToSlack(t *testing.T) {
 	}
 	run()
 	got, _ := store.GetPR(ctx, pr.ID)
-	if got.Status != core.StatusCIFailed || got.Snapshot == nil {
+	if got.CIStatus != core.CIFailure || got.Snapshot == nil {
 		t.Fatalf("PR after check: %+v", got)
 	}
 	tasks, _ := store.ListTasks(ctx, core.TaskFilter{Status: core.TaskQueued})
@@ -195,7 +195,7 @@ func TestRetrigger(t *testing.T) {
 		{Name: "lint", URL: "https://github.com/o/r/actions/runs/111/job/10"},
 		{Name: "jenkins", URL: "https://jenkins/job/1"},
 	}}
-	store.RecordCheck(ctx, pr.ID, core.CheckResult{Status: core.StatusCIFailed, Snapshot: &snap}, time.Now(), time.Now().Add(time.Hour))
+	store.RecordCheck(ctx, pr.ID, core.CheckResult{Status: core.StatusOpen, Snapshot: &snap}, time.Now(), time.Now().Add(time.Hour))
 
 	gh := &fakeRetrigger{}
 	h := &Retrigger{Store: store, GitHub: gh}

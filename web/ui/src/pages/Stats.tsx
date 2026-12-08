@@ -92,7 +92,7 @@ export function StatsPage() {
             <tbody>{prs.rows.map((p) => (
                 <tr key={p.id} className="click" onClick={(e) => { if (!(e.target as HTMLElement).closest('a')) navigate(`/pr/${p.id}`); }}>
                   <td><a href={p.url} target="_blank" rel="noopener">{p.ref}</a><span className="title">{p.title}</span></td>
-                  <td><Pill status={p.state === 'open' ? 'ci_running' : p.state} label={p.state} /></td>
+                  <td><Pill status={p.state} label={p.state} /></td>
                   <td className="hide-sm">{p.opened_at ? <Time ts={p.opened_at}>{ago(p.opened_at)}</Time> : '–'}</td>
                   <td>{p.time_to_merge != null ? human(p.time_to_merge) : '–'}</td>
                   <td>{p.ci_failures}</td>

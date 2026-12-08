@@ -211,6 +211,9 @@ func scanPR(sc scanner) (PR, error) {
 		if err := json.Unmarshal([]byte(snap), p.Snapshot); err != nil {
 			return p, fmt.Errorf("PR %d snapshot: %w", p.ID, err)
 		}
+		p.CIStatus, p.CISummary = p.Snapshot.CIStatus(), p.Snapshot.CISummary()
+	} else {
+		p.CIStatus = CIUnknown
 	}
 	p.CreatedAt = time.Unix(created, 0)
 	p.NextCheck = time.Unix(next, 0)

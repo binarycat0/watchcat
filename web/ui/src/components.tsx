@@ -6,8 +6,8 @@ export type Tone = 'ok' | 'warn' | 'err' | 'info' | 'idle';
 
 const statusTone: Record<string, Tone> = {
   ok: 'ok', merged: 'info', closed: 'idle', unknown: 'idle', paused: 'idle',
-  ci_running: 'info', unresolved_comments: 'warn', changes_requested: 'warn',
-  ci_failed: 'err', conflict: 'err', error: 'err',
+  approved: 'ok', draft: 'idle', unresolved_comments: 'warn', changes_requested: 'warn',
+  conflict: 'err', error: 'err',
   queued: 'idle', running: 'info', done: 'ok', failed: 'err',
   on: 'ok', 'dry-run': 'info', off: 'idle', warn: 'warn', fail: 'err', skip: 'idle',
   success: 'ok', failure: 'err', cancelled: 'err', timed_out: 'err', superseded: 'idle', skipped: 'idle', neutral: 'idle',
@@ -15,9 +15,15 @@ const statusTone: Record<string, Tone> = {
   watching: 'ok', stopped: 'idle',
 };
 const statusLabel: Record<string, string> = {
-  ok: 'ready', ci_running: 'CI running', ci_failed: 'CI failed', changes_requested: 'changes requested',
-  unresolved_comments: 'unresolved comments',
+  changes_requested: 'changes requested', unresolved_comments: 'unresolved comments',
 };
+
+/** CI status words and tones; CI is tracked apart from the PR status. */
+const ciPill: Record<string, [Tone, string]> = {
+  success: ['ok', 'CI passed'], failure: ['err', 'CI failed'], pending: ['info', 'CI running'],
+  none: ['idle', 'no CI'], unknown: ['idle', 'CI unknown'],
+};
+export const ciLabel = (ci: string) => ciPill[ci]?.[1] ?? 'CI ' + ci;
 
 /** Words for health statuses: the API keeps ok/warn/fail, people read these. */
 export const healthLabel: Record<string, string> = {
@@ -26,6 +32,11 @@ export const healthLabel: Record<string, string> = {
 
 export function Pill({ status, label, tone }: { status: string; label?: string; tone?: Tone }) {
   return <span className={`pill ${tone ?? statusTone[status] ?? 'idle'}`}>{label ?? statusLabel[status] ?? status}</span>;
+}
+
+export function CIPill({ ci, title }: { ci: string; title?: string }) {
+  const [tone, label] = ciPill[ci] ?? ['idle', 'CI ' + ci];
+  return <span className={`pill ${tone}`} title={title}>{label}</span>;
 }
 
 export function Empty({ children }: { children: ReactNode }) {

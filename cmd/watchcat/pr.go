@@ -135,13 +135,13 @@ func cmdPR(e env, args []string) error {
 		}
 		// tabwriter aligns columns, like str.ljust across rows.
 		w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
-		fmt.Fprintln(w, "ID\tPR\tSTATUS\tLAST CHECKED\tSUMMARY")
+		fmt.Fprintln(w, "ID\tPR\tSTATUS\tCI\tLAST CHECKED\tSUMMARY")
 		for _, p := range prs {
 			status := p.Status
 			if p.Paused {
 				status = "paused"
 			}
-			fmt.Fprintf(w, "%d\t%s\t%s\t%s\t%s\n", p.ID, p.Ref(), status, ago(p.LastChecked), p.Summary)
+			fmt.Fprintf(w, "%d\t%s\t%s\t%s\t%s\t%s\n", p.ID, p.Ref(), status, p.CIStatus, ago(p.LastChecked), p.Summary)
 		}
 		return w.Flush()
 	}
@@ -184,6 +184,7 @@ func cmdPR(e env, args []string) error {
 			}
 		}
 		fmt.Printf("status:  %s %s\n", d.Status, d.Summary)
+		fmt.Printf("CI:      %s %s\n", d.CIStatus, d.CISummary)
 		fmt.Printf("paused:  %v\n", d.Paused)
 		fmt.Printf("checked: %s, next in %s\n", ago(d.LastChecked), time.Until(d.NextCheck).Round(time.Second))
 		fmt.Println("history:")

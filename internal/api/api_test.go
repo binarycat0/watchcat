@@ -71,7 +71,7 @@ func TestEndToEnd(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if d.Status == core.StatusOK {
+		if d.Status == core.StatusOpen && d.CIStatus == core.CISuccess {
 			break
 		}
 		if time.Now().After(deadline) {
@@ -185,7 +185,7 @@ func TestSettingsAndRules(t *testing.T) {
 
 	pr, _ := store.AddPR(context.Background(), core.PRRef{Host: "github.com", Owner: "o", Repo: "r", Number: 1})
 	snap := core.Snapshot{State: "OPEN", CI: core.CIFailure, HeadSHA: "a"}
-	store.RecordCheck(context.Background(), pr.ID, core.CheckResult{Status: core.StatusCIFailed, Snapshot: &snap}, time.Now(), time.Now())
+	store.RecordCheck(context.Background(), pr.ID, core.CheckResult{Status: core.StatusOpen, Snapshot: &snap}, time.Now(), time.Now())
 	store.MarkRuleFired(context.Background(), pr.ID, "ci_failed", "a:", "dry-run")
 	code, body = do("GET", "/api/v1/prs/"+strconv.FormatInt(pr.ID, 10)+"/rules", "")
 	var rules []RuleInfo

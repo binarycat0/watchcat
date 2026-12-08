@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api } from '../api';
-import { ActionButton, Empty, PagerBar, Pill, SettingsLink, Tabs, Time, useServerPage, useToast } from '../components';
+import { ActionButton, CIPill, Empty, PagerBar, Pill, SettingsLink, Tabs, Time, useServerPage, useToast } from '../components';
 import { ago, human, prRef, watchState } from '../format';
 import type { AgentSession, CIRun, PRDetail, RuleInfo, Snapshot } from '../types';
 import { TaskTable } from './Tasks';
@@ -40,9 +40,9 @@ export function PRPage() {
         <WatchActions p={p} variant="menu" onRemoved={() => navigate('/')} />
       </div>
       <div className="pr-sub">
-        <StatePill s={s} fallback={p.status} />
+        <Pill status={p.status} />
+        <CIPill ci={p.ci_status} title={p.ci_summary} />
         <a href={p.url} target="_blank" rel="noopener">{prRef(p)}</a>
-        {s && <CIPill ci={s.ci} />}
       </div>
 
       <h2>Current state</h2>
@@ -113,21 +113,6 @@ function PRTasks({ id }: { id: number }) {
     <TaskTable tasks={rows} />
     <PagerBar {...pager} />
   </>);
-}
-
-/** The PR's own state: open, draft, merged or closed. */
-function StatePill({ s, fallback }: { s?: Snapshot; fallback: string }) {
-  if (!s) return <Pill status={fallback} />;
-  if (s.state === 'OPEN') return s.draft ? <Pill status="idle" tone="idle" label="draft" /> : <Pill status="open" />;
-  return <Pill status={s.state.toLowerCase()} />;
-}
-
-function CIPill({ ci }: { ci: Snapshot['ci'] }) {
-  const map: Record<string, [string, string]> = {
-    success: ['success', 'CI passed'], failure: ['failure', 'CI failed'], pending: ['running', 'CI running'], none: ['skipped', 'no CI'],
-  };
-  const [status, label] = map[ci] ?? ['unknown', 'CI ' + ci];
-  return <Pill status={status} label={label} />;
 }
 
 /** What the title rows don't already say: review, merge readiness, commits, dates. */

@@ -31,7 +31,7 @@ export const prURL = (p: PR) => `https://${p.host}/${p.owner}/${p.repo}/pull/${p
 
 export const isFinished = (p: PR) => p.status === 'merged' || p.status === 'closed';
 export const needsAttention = (p: PR) =>
-  !p.paused && ['ci_failed', 'conflict', 'changes_requested', 'unresolved_comments', 'error'].includes(p.status);
+  !p.paused && (p.ci_status === 'failure' || ['conflict', 'changes_requested', 'unresolved_comments', 'error'].includes(p.status));
 
 /**
  * Whether watchcat is still checking the PR, separate from the PR's own

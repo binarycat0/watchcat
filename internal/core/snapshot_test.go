@@ -61,7 +61,22 @@ func TestStatusPriority(t *testing.T) {
 		t.Fatalf("got %s", s.Status())
 	}
 	s.Mergeable = "MERGEABLE"
-	if s.Status() != StatusCIFailed {
+	if s.Status() != StatusUnresolved {
+		t.Fatalf("got %s", s.Status())
+	}
+	if s.CIStatus() != CIFailure {
+		t.Fatalf("CI %s", s.CIStatus())
+	}
+	s.Unresolved = 0
+	if s.Status() != StatusOpen {
+		t.Fatalf("CI must not change the PR status, got %s", s.Status())
+	}
+	s.ReviewDecision, s.Draft = "APPROVED", true
+	if s.Status() != StatusDraft {
+		t.Fatalf("got %s", s.Status())
+	}
+	s.Draft = false
+	if s.Status() != StatusApproved {
 		t.Fatalf("got %s", s.Status())
 	}
 }

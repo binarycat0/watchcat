@@ -80,7 +80,7 @@ func TestStoreLifecycle(t *testing.T) {
 
 	now := time.Now()
 	snap := &Snapshot{State: "OPEN", CI: CISuccess}
-	if err := s.RecordCheck(ctx, pr.ID, CheckResult{Status: StatusOK, Summary: "green", Snapshot: snap}, now, now.Add(time.Hour)); err != nil {
+	if err := s.RecordCheck(ctx, pr.ID, CheckResult{Status: StatusOpen, Snapshot: snap}, now, now.Add(time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 	due, _ = s.DuePRs(ctx, time.Now())
@@ -88,7 +88,7 @@ func TestStoreLifecycle(t *testing.T) {
 		t.Fatalf("checked PR should not be due, got %d", len(due))
 	}
 	got, _ := s.GetPR(ctx, pr.ID)
-	if got.Status != StatusOK || got.LastChecked == nil || got.Snapshot == nil || got.Snapshot.CI != CISuccess {
+	if got.Status != StatusOpen || got.CIStatus != CISuccess || got.LastChecked == nil || got.Snapshot == nil || got.Snapshot.CI != CISuccess {
 		t.Fatalf("unexpected PR after check: %+v", got)
 	}
 
