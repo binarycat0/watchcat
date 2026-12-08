@@ -39,8 +39,10 @@ type Check struct {
 	URL  string `json:"url,omitempty"`
 }
 
-// Overall CI states.
+// CI statuses, tracked apart from the PR status. CIUnknown is for a PR
+// that hasn't been checked yet.
 const (
+	CIUnknown = "unknown"
 	CINone    = "none"
 	CIPending = "pending"
 	CISuccess = "success"
@@ -48,17 +50,21 @@ const (
 )
 
 // PR statuses, most urgent first. Status() picks the first that applies.
+// They describe the PR itself (state, merge conflicts, review); CI has its
+// own status, see CIStatus.
 const (
 	StatusMerged           = "merged"
 	StatusClosed           = "closed"
 	StatusConflict         = "conflict"
-	StatusCIFailed         = "ci_failed"
 	StatusChangesRequested = "changes_requested"
 	StatusUnresolved       = "unresolved_comments"
-	StatusCIRunning        = "ci_running"
+	StatusDraft            = "draft"
+	StatusApproved         = "approved"
+	StatusOpen             = "open"
 )
 
-// Status reduces a snapshot to the single word shown in lists.
+// Status reduces a snapshot to the PR status shown in lists. CI is not part
+// of it.
 func (s Snapshot) Status() string {
 	switch {
 	case s.State == "MERGED":
@@ -67,32 +73,32 @@ func (s Snapshot) Status() string {
 		return StatusClosed
 	case s.Mergeable == "CONFLICTING":
 		return StatusConflict
-	case s.CI == CIFailure:
-		return StatusCIFailed
 	case s.ReviewDecision == "CHANGES_REQUESTED":
 		return StatusChangesRequested
 	case s.Unresolved > 0:
 		return StatusUnresolved
-	case s.CI == CIPending:
-		return StatusCIRunning
+	case s.Draft:
+		return StatusDraft
+	case s.ReviewDecision == "APPROVED":
+		return StatusApproved
 	}
-	return StatusOK
+	return StatusOpen
 }
 
-// Summary is a one-line human description.
+// CIStatus is the combined result of the checks on the head commit.
+func (s Snapshot) CIStatus() string {
+	if s.CI == "" {
+		return CINone
+	}
+	return s.CI
+}
+
+// Summary is a one-line human description of the PR itself, without CI.
 func (s Snapshot) Summary() string {
 	if s.State != "OPEN" {
 		return strings.ToLower(s.State)
 	}
 	var parts []string
-	switch s.CI {
-	case CIFailure:
-		parts = append(parts, fmt.Sprintf("CI failed: %s", checkNames(s.FailedChecks)))
-	case CIPending:
-		parts = append(parts, fmt.Sprintf("CI running (%d pending)", len(s.PendingChecks)))
-	case CISuccess:
-		parts = append(parts, "CI green")
-	}
 	if s.Mergeable == "CONFLICTING" {
 		parts = append(parts, "merge conflict")
 	}
@@ -104,11 +110,26 @@ func (s Snapshot) Summary() string {
 		parts = append(parts, "approved")
 	case "CHANGES_REQUESTED":
 		parts = append(parts, "changes requested")
+	case "REVIEW_REQUIRED":
+		parts = append(parts, "review required")
 	}
 	if s.Draft {
 		parts = append(parts, "draft")
 	}
 	return strings.Join(parts, ", ")
+}
+
+// CISummary is a one-line human description of CI.
+func (s Snapshot) CISummary() string {
+	switch s.CIStatus() {
+	case CIFailure:
+		return "failed: " + checkNames(s.FailedChecks)
+	case CIPending:
+		return fmt.Sprintf("%d pending", len(s.PendingChecks))
+	case CISuccess:
+		return "passed"
+	}
+	return "no checks"
 }
 
 func checkNames(cs []Check) string {

@@ -16,14 +16,19 @@ import (
 // Go idiom: exported (capitalised) fields are public; json tags control the
 // wire format used by the API.
 type PR struct {
-	ID          int64      `json:"id"`
-	Host        string     `json:"host"` // from the PR URL
-	Owner       string     `json:"owner"`
-	Repo        string     `json:"repo"`
-	Number      int        `json:"number"`
-	Paused      bool       `json:"paused"`
-	Status      string     `json:"status"`
-	Summary     string     `json:"summary"`
+	ID     int64  `json:"id"`
+	Host   string `json:"host"` // from the PR URL
+	Owner  string `json:"owner"`
+	Repo   string `json:"repo"`
+	Number int    `json:"number"`
+	Paused bool   `json:"paused"`
+	// Status is the PR's own status (StatusOpen, StatusConflict, ...) or
+	// StatusUnknown / StatusError; CI is tracked apart in CIStatus.
+	Status  string `json:"status"`
+	Summary string `json:"summary"`
+	// CIStatus and CISummary come from the last snapshot.
+	CIStatus    string     `json:"ci_status"`
+	CISummary   string     `json:"ci_summary,omitempty"`
 	CreatedAt   time.Time  `json:"created_at"`
 	LastChecked *time.Time `json:"last_checked,omitempty"` // pointer = nullable, like Optional[datetime]
 	NextCheck   time.Time  `json:"next_check"`
@@ -36,11 +41,10 @@ type PR struct {
 	AgentWorktree string `json:"agent_worktree,omitempty"`
 }
 
-// Generic statuses; GitHub-derived ones live in snapshot.go.
+// Statuses not derived from a snapshot; the others live in snapshot.go.
 const (
-	StatusUnknown = "unknown"
-	StatusOK      = "ok"
-	StatusError   = "error"
+	StatusUnknown = "unknown" // not checked yet
+	StatusError   = "error"   // the last check failed
 )
 
 // PRRef identifies a PR on its host. Every gh call takes one, so the host

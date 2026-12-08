@@ -59,9 +59,9 @@ func cmdMCP(e env, args []string) error {
 		Tools: []mcp.Tool{
 			{Name: "watch_pr", Description: "Start watching a PR and link it to your opencode session, so watchcat tracks its CI and reviews and can send follow-ups to this session. Call this right after creating a PR.",
 				InputSchema: schema(map[string]any{"pr": prArg, "session_id": sessionArg}), Handler: t.watchPR},
-			{Name: "pr_status", Description: "Current state of a watched PR: CI result, failing checks with links, review decision, unresolved threads, merge conflicts, and the latest CI job runs with durations.",
+			{Name: "pr_status", Description: "Current state of a watched PR: PR status and CI status (tracked separately), failing checks with links, review decision, unresolved threads, merge conflicts, and the latest CI job runs with durations.",
 				InputSchema: schema(map[string]any{"pr": prArg}), Handler: t.prStatus},
-			{Name: "my_prs", Description: "PRs linked to your opencode session, with their status.",
+			{Name: "my_prs", Description: "PRs linked to your opencode session, with their PR and CI status.",
 				InputSchema: schema(map[string]any{"session_id": sessionArg}), Handler: t.myPRs},
 			{Name: "check_now", Description: "Ask watchcat to re-check a PR now instead of waiting for the next scheduled check (e.g. after you pushed). Read the result with pr_status a minute later.",
 				InputSchema: schema(map[string]any{"pr": prArg}), Handler: t.checkNow},
@@ -241,10 +241,10 @@ func (t *mcpTools) prStatus(ctx context.Context, raw json.RawMessage) (string, e
 	if d.Paused {
 		status += " (paused)"
 	}
-	fmt.Fprintf(&b, "status: %s; %s\nlast checked: %s\n", status, d.Summary, ago(d.LastChecked))
+	fmt.Fprintf(&b, "PR status: %s; %s\nCI status: %s; %s\nlast checked: %s\n", status, d.Summary, d.CIStatus, d.CISummary, ago(d.LastChecked))
 	if s := d.Snapshot; s != nil {
-		fmt.Fprintf(&b, "title: %s\nhead: %s, base: %s, draft: %v\nCI: %s; mergeable: %s; review: %s; unresolved threads: %d\n",
-			s.Title, short(s.HeadSHA), s.BaseRef, s.Draft, s.CI, strings.ToLower(s.Mergeable), orNone(s.ReviewDecision), s.Unresolved)
+		fmt.Fprintf(&b, "title: %s\nhead: %s, base: %s, draft: %v\nmergeable: %s; review: %s; unresolved threads: %d\n",
+			s.Title, short(s.HeadSHA), s.BaseRef, s.Draft, strings.ToLower(s.Mergeable), orNone(s.ReviewDecision), s.Unresolved)
 		for _, c := range s.FailedChecks {
 			fmt.Fprintf(&b, "failed check: %s %s\n", c.Name, c.URL)
 		}
@@ -296,7 +296,7 @@ func (t *mcpTools) myPRs(ctx context.Context, raw json.RawMessage) (string, erro
 	var b strings.Builder
 	for _, p := range prs {
 		if p.AgentSession == session {
-			fmt.Fprintf(&b, "%s %s: %s; %s\n", p.Ref(), p.URL(), p.Status, p.Summary)
+			fmt.Fprintf(&b, "%s %s: PR %s, CI %s; %s\n", p.Ref(), p.URL(), p.Status, p.CIStatus, p.Summary)
 		}
 	}
 	if b.Len() == 0 {

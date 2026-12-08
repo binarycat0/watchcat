@@ -1,5 +1,7 @@
 // Mirrors the Go JSON in internal/core, internal/api, internal/health, internal/agent.
 
+export type CIStatus = 'unknown' | 'none' | 'pending' | 'success' | 'failure';
+
 export interface Check { name: string; url?: string }
 
 export interface Snapshot {
@@ -9,7 +11,7 @@ export interface Snapshot {
   mergeable: string;
   review_decision: string;
   head_sha: string;
-  ci: 'none' | 'pending' | 'success' | 'failure';
+  ci: Exclude<CIStatus, 'unknown'>;
   failed_checks?: Check[];
   pending_checks?: string[];
   unresolved_threads: number;
@@ -29,8 +31,11 @@ export interface PR {
   repo: string;
   number: number;
   paused: boolean;
+  /** The PR's own status (open, conflict, approved, merged, ...); CI is apart. */
   status: string;
   summary: string;
+  ci_status: CIStatus;
+  ci_summary?: string;
   created_at: string;
   last_checked?: string;
   next_check: string;

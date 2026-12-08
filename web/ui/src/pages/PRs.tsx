@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { WatchActions } from '../WatchActions';
 import { api } from '../api';
-import { Empty, Pill, Time, useToast } from '../components';
+import { CIPill, Empty, Pill, Time, useToast } from '../components';
 import { ago, needsAttention, prOpened, prRef, prUpdated, prURL, repoKey, repoName, watchState } from '../format';
 import type { PR } from '../types';
 
@@ -15,27 +15,32 @@ type Dir = 'desc' | 'asc';
 interface View {
   repo: string | null; // repoKey, null = all repositories
   hidden: string[]; // PR statuses not shown
+  hiddenCI: string[]; // CI statuses not shown
   filter: Filter;
   sort: Sort;
   dir: Dir;
 }
 
-const DEFAULT_VIEW: View = { repo: null, hidden: [], filter: 'all', sort: 'updated', dir: 'desc' };
+const DEFAULT_VIEW: View = { repo: null, hidden: [], hiddenCI: [], filter: 'all', sort: 'updated', dir: 'desc' };
 const VIEW_KEY = 'watchcat.prs.view';
 
-// Statuses in the order the sidebar lists them: open ones by urgency, then finished.
+// PR statuses in the order the sidebar lists them: open ones by urgency, then finished.
 const STATUS_ORDER = [
-  'conflict', 'ci_failed', 'error', 'changes_requested', 'unresolved_comments', 'ci_running', 'ok', 'unknown',
+  'conflict', 'error', 'changes_requested', 'unresolved_comments', 'draft', 'open', 'approved', 'unknown',
   'merged', 'closed',
 ];
+// CI statuses, the same way.
+const CI_ORDER = ['failure', 'pending', 'success', 'none', 'unknown'];
 const FINISHED = ['merged', 'closed'];
 
 function loadView(): View {
   try {
     const v = JSON.parse(localStorage.getItem(VIEW_KEY) ?? '{}');
+    const strings = (a: unknown) => (Array.isArray(a) ? a.filter((s): s is string => typeof s === 'string') : []);
     return {
       repo: typeof v.repo === 'string' ? v.repo : null,
-      hidden: Array.isArray(v.hidden) ? v.hidden.filter((s: unknown) => typeof s === 'string') : [],
+      hidden: strings(v.hidden),
+      hiddenCI: strings(v.hiddenCI),
       filter: ['all', 'attention', 'paused'].includes(v.filter) ? v.filter : DEFAULT_VIEW.filter,
       sort: ['updated', 'created'].includes(v.sort) ? v.sort : DEFAULT_VIEW.sort,
       dir: ['desc', 'asc'].includes(v.dir) ? v.dir : DEFAULT_VIEW.dir,
@@ -58,9 +63,15 @@ function useView() {
   return [view, update] as const;
 }
 
-const byStatus = (a: string, b: string) => {
-  const ia = STATUS_ORDER.indexOf(a), ib = STATUS_ORDER.indexOf(b);
+const byOrder = (order: string[]) => (a: string, b: string) => {
+  const ia = order.indexOf(a), ib = order.indexOf(b);
   return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || a.localeCompare(b);
+};
+
+const countBy = (prs: PR[], key: (p: PR) => string) => {
+  const m = new Map<string, number>();
+  for (const p of prs) m.set(key(p), (m.get(key(p)) ?? 0) + 1);
+  return m;
 };
 
 export function PRsPage() {
@@ -79,11 +90,14 @@ export function PRsPage() {
   const repo = view.repo && repos.has(view.repo) ? view.repo : null;
   const inRepo = list.filter((p) => !repo || repoKey(p) === repo);
 
-  const statusCounts = new Map<string, number>();
-  for (const p of inRepo) statusCounts.set(p.status, (statusCounts.get(p.status) ?? 0) + 1);
+  // Each list counts the PRs the other one lets through, so the numbers
+  // match what turning a status on would show.
+  const statusCounts = countBy(inRepo.filter((p) => !view.hiddenCI.includes(p.ci_status)), (p) => p.status);
+  const ciCounts = countBy(inRepo.filter((p) => !view.hidden.includes(p.status)), (p) => p.ci_status);
   // Hidden statuses stay listed with 0 so they can be turned back on.
-  const statuses = [...new Set([...statusCounts.keys(), ...view.hidden])].sort(byStatus);
-  const visible = inRepo.filter((p) => !view.hidden.includes(p.status));
+  const statuses = [...new Set([...countBy(inRepo, (p) => p.status).keys(), ...view.hidden])].sort(byOrder(STATUS_ORDER));
+  const ciStatuses = [...new Set([...countBy(inRepo, (p) => p.ci_status).keys(), ...view.hiddenCI])].sort(byOrder(CI_ORDER));
+  const visible = inRepo.filter((p) => !view.hidden.includes(p.status) && !view.hiddenCI.includes(p.ci_status));
 
   const counts = {
     all: visible.length,
@@ -98,10 +112,9 @@ export function PRsPage() {
       return (view.dir === 'asc' ? d : -d) || a.id - b.id;
     });
 
-  const toggleStatus = (s: string) =>
-    update({ hidden: view.hidden.includes(s) ? view.hidden.filter((h) => h !== s) : [...view.hidden, s] });
+  const toggle = (list: string[], s: string) => (list.includes(s) ? list.filter((h) => h !== s) : [...list, s]);
   const onlyOpen = FINISHED.every((s) => view.hidden.includes(s)) && view.hidden.length === FINISHED.length;
-  const filtered = repo !== null || view.hidden.length > 0 || view.filter !== 'all';
+  const filtered = repo !== null || view.hidden.length > 0 || view.hiddenCI.length > 0 || view.filter !== 'all';
 
   const filters = (
     <>
@@ -136,7 +149,7 @@ export function PRsPage() {
           {statuses.map((s) => (
             <li key={s}>
               <label className="side-item check">
-                <input type="checkbox" checked={!view.hidden.includes(s)} onChange={() => toggleStatus(s)} />
+                <input type="checkbox" checked={!view.hidden.includes(s)} onChange={() => update({ hidden: toggle(view.hidden, s) })} />
                 <span className="side-name"><Pill status={s} /></span>
                 <span className="side-count">{statusCounts.get(s) ?? 0}</span>
               </label>
@@ -144,9 +157,29 @@ export function PRsPage() {
           ))}
         </ul>
       </section>
+      <section>
+        <div className="side-head">
+          <h2>CI</h2>
+          <span className="side-presets">
+            <button className={`link ${view.hiddenCI.length === 0 ? 'on' : ''}`} onClick={() => update({ hiddenCI: [] })}>All</button>
+          </span>
+        </div>
+        {ciStatuses.length === 0 && <div className="muted small">No PRs yet.</div>}
+        <ul className="side-list">
+          {ciStatuses.map((s) => (
+            <li key={s}>
+              <label className="side-item check">
+                <input type="checkbox" checked={!view.hiddenCI.includes(s)} onChange={() => update({ hiddenCI: toggle(view.hiddenCI, s) })} />
+                <span className="side-name"><CIPill ci={s} /></span>
+                <span className="side-count">{ciCounts.get(s) ?? 0}</span>
+              </label>
+            </li>
+          ))}
+        </ul>
+      </section>
     </>
   );
-  const active = (repo !== null ? 1 : 0) + view.hidden.length;
+  const active = (repo !== null ? 1 : 0) + view.hidden.length + view.hiddenCI.length;
 
   return (
     <div className="prs-page">
@@ -185,13 +218,13 @@ export function PRsPage() {
         {prs.isError && <Empty>{(prs.error as Error).message}</Empty>}
         {prs.isSuccess && (shown.length ? (
           <div className="table-scroll"><table>
-            <thead><tr><th>PR</th><th>Watching</th><th>Status</th><th className="actions">Actions</th></tr></thead>
+            <thead><tr><th>PR</th><th>Watching</th><th>Status</th><th>CI</th><th className="actions">Actions</th></tr></thead>
             <tbody>{shown.map((p) => <Row key={p.id} p={p} />)}</tbody>
           </table></div>
         ) : (
           <Empty>
             {list.length ? <>Nothing matches these filters. {filtered && (
-              <button className="link" onClick={() => update({ repo: null, hidden: [], filter: 'all' })}>Clear filters</button>
+              <button className="link" onClick={() => update({ repo: null, hidden: [], hiddenCI: [], filter: 'all' })}>Clear filters</button>
             )}</> : 'No PRs watched yet. Paste one above.'}
           </Empty>
         ))}
@@ -205,7 +238,7 @@ function Row({ p }: { p: PR }) {
   return (
     <tr className="click" onClick={(e) => { if (!(e.target as HTMLElement).closest('a')) navigate(`/pr/${p.id}`); }}>
       <td>
-        <a className="pr-link" href={prURL(p)} target="_blank" rel="noopener" title={prRef(p)}>{p.snapshot?.title || prRef(p)}</a>
+        <a className="pr-link" href={prURL(p)} target="_blank" rel="noopener" title={prRef(p)}>{p.snapshot?.title || prRef(p)}</a>{p.snapshot?.title && <> <span className="pr-num">#{p.number}</span></>}
         {p.snapshot?.head_ref && (
           <div className="pr-meta small">
             <span className="branches mono" title={`${p.snapshot.head_ref} into ${p.snapshot.base_ref ?? ''}`}>
@@ -229,6 +262,10 @@ function Row({ p }: { p: PR }) {
         <Pill status={p.status} />
         {/* Closed and merged PRs have the state itself as summary; don't repeat it. */}
         {p.summary && p.summary !== p.status && <div className="muted small">{p.summary}</div>}
+      </td>
+      <td>
+        <CIPill ci={p.ci_status} />
+        {p.ci_status === 'failure' || p.ci_status === 'pending' ? <div className="muted small">{p.ci_summary}</div> : null}
       </td>
       <td className="actions"><WatchActions p={p} variant="menu" /></td>
     </tr>

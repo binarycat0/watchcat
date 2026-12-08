@@ -29,8 +29,8 @@ func TestParse(t *testing.T) {
 	if len(s.PendingChecks) != 1 || s.Unresolved != 1 || s.HeadSHA != "abc" {
 		t.Fatalf("snapshot: %+v", s)
 	}
-	if s.Status() != core.StatusCIFailed {
-		t.Fatalf("status %s", s.Status())
+	if s.Status() != core.StatusChangesRequested || s.CIStatus() != core.CIFailure {
+		t.Fatalf("status %s, CI %s", s.Status(), s.CIStatus())
 	}
 }
 

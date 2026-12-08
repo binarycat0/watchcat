@@ -28,3 +28,8 @@ requests with a non-local `Host` or a cross-site `Origin` are rejected.
 | PUT | `/templates/{name}` | `{"text": "..."}`; checked first, 400 if it doesn't render |
 | DELETE | `/templates/{name}` | restore the default (deletes the file) |
 | POST | `/templates/{name}/preview` | `{"text": "..."}`; renders with a sample PR, returns `{"output": "..."}` |
+
+Each PR carries two separate statuses:
+
+- `status`: the PR itself: `open`, `draft`, `approved`, `unresolved_comments`, `changes_requested`, `conflict`, `merged`, `closed`; `unknown` before the first check and `error` when the last check failed. `summary` describes it in words.
+- `ci_status`: the checks on the head commit: `success`, `pending`, `failure`, `none` (no checks), `unknown` before the first check. `ci_summary` names the failing checks or counts the pending ones.

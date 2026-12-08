@@ -73,7 +73,7 @@ func TestMCPWatchDetectsSession(t *testing.T) {
 	}
 	snap := core.Snapshot{Title: "Fix", State: "OPEN", HeadSHA: "abcdef12", CI: core.CIFailure,
 		FailedChecks: []core.Check{{Name: "unit", URL: "https://ci/1"}}, Unresolved: 2}
-	store.RecordCheck(ctx, pr.ID, core.CheckResult{Status: core.StatusCIFailed, Summary: "CI failed: unit", Snapshot: &snap}, time.Now(), time.Now())
+	store.RecordCheck(ctx, pr.ID, core.CheckResult{Status: core.StatusOpen, Snapshot: &snap}, time.Now(), time.Now())
 	if out, err := tools.prStatus(ctx, args(map[string]string{"pr": "https://github.com/o/r/pull/7"})); err != nil ||
 		!strings.Contains(out, "failed check: unit https://ci/1") || !strings.Contains(out, "unresolved threads: 2") {
 		t.Fatalf("pr_status: %q %v", out, err)
