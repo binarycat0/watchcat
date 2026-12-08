@@ -325,3 +325,10 @@ main:has(.prs-page) { max-width: 1400px; }
   .prs-side section { flex: 1 1 220px; min-width: 0; }
   .prs-side .side-list { max-height: 180px; overflow-y: auto; }
 }
+.pr-link { font-weight: 600; overflow-wrap: anywhere; }
+.pr-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; margin-top: 2px; }
+.branches { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; color: var(--muted); }
+.branch {
+  padding: 0 6px; border-radius: 4px; background: var(--idle-bg); color: var(--fg);
+  max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}

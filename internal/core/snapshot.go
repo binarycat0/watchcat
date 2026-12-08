@@ -20,6 +20,7 @@ type Snapshot struct {
 	FailedChecks   []Check  `json:"failed_checks,omitempty"`
 	PendingChecks  []string `json:"pending_checks,omitempty"`
 	Unresolved     int      `json:"unresolved_threads"`
+	HeadRef        string   `json:"head_ref,omitempty"` // source branch
 	BaseRef        string   `json:"base_ref,omitempty"`
 	AutoMerge      bool     `json:"auto_merge,omitempty"` // GitHub auto-merge is enabled
 	// Lifecycle timestamps from GitHub, for the report. Pointers: nil means

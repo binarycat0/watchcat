@@ -141,6 +141,7 @@ function Facts({ s }: { s: Snapshot }) {
     ['Pending checks', String(s.pending_checks?.length ?? 0)],
     ['Head commit', <span className="mono">{(s.head_sha || '').slice(0, 7) || '–'}</span>],
   ];
+  if (s.head_ref) rows.push(['Branch', <span className="mono">{s.head_ref}</span>]);
   if (s.base_ref) rows.push(['Base branch', <span className="mono">{s.base_ref}</span>]);
   if (s.auto_merge !== undefined) rows.push(['Auto-merge', s.auto_merge ? 'on' : 'off']);
   if (s.opened_at) rows.push(['Opened', <Time ts={s.opened_at}>{ago(s.opened_at)}</Time>]);

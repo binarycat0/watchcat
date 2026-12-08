@@ -205,8 +205,16 @@ function Row({ p }: { p: PR }) {
   return (
     <tr className="click" onClick={(e) => { if (!(e.target as HTMLElement).closest('a')) navigate(`/pr/${p.id}`); }}>
       <td>
-        <a href={prURL(p)} target="_blank" rel="noopener">{prRef(p)}</a>
-        <span className="title">{p.snapshot?.title}</span>
+        <a className="pr-link" href={prURL(p)} target="_blank" rel="noopener">{p.snapshot?.title || prRef(p)}</a>
+        <div className="pr-meta muted small">
+          <span>{prRef(p)}</span>
+          {p.snapshot?.head_ref && (
+            <span className="branches mono" title={`${p.snapshot.head_ref} into ${p.snapshot.base_ref ?? ''}`}>
+              <span className="branch">{p.snapshot.head_ref}</span>
+              {p.snapshot.base_ref && <> → <span className="branch">{p.snapshot.base_ref}</span></>}
+            </span>
+          )}
+        </div>
         <div className="muted small">
           created <Time ts={prOpened(p)}>{ago(prOpened(p))}</Time>, updated <Time ts={prUpdated(p)}>{ago(prUpdated(p))}</Time>
         </div>
