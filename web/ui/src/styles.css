@@ -125,6 +125,22 @@ tr.click { cursor: pointer; }
 .pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; margin-top: 10px; }
 .pager > .muted { margin-right: auto; }
 tr.click:hover td { background: var(--panel); }
+td.nowrap { white-space: nowrap; }
+th.track-cell, td.track-cell { width: 16px; padding-right: 0; }
+.track-icon { position: relative; display: inline-flex; color: var(--muted); vertical-align: -3px; }
+.track-icon.has-tip { cursor: default; outline: none; }
+.track-name { display: inline-flex; align-items: center; gap: 6px; }
+.track-icon .tip {
+  display: none; position: absolute; left: calc(100% + 8px); top: -6px; z-index: 10;
+  flex-direction: column; gap: 2px; width: max-content; max-width: 260px; padding: 8px 10px;
+  background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0,0,0,.12); font-size: 12px; line-height: 1.4; white-space: normal;
+}
+.track-icon.has-tip:hover .tip, .track-icon.has-tip:focus .tip { display: flex; }
+.sort-head { display: inline-flex; align-items: center; gap: 4px; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; white-space: nowrap; }
+.sort-head:hover, .sort-head.on { color: var(--fg); }
+.sort-arrow { opacity: .5; }
+.sort-head.on .sort-arrow { opacity: 1; }
 td.actions, th.actions { white-space: nowrap; text-align: right; }
 td.actions button + button { margin-left: 4px; }
 .title { display: block; color: var(--muted); font-size: 13px; max-width: 420px; }
@@ -195,6 +211,18 @@ label.check input { flex: none; }
 table.state-row th, table.state-row td { white-space: nowrap; padding: 8px 12px; }
 table.state-row td { font-weight: 600; }
 td.nowrap { white-space: nowrap; }
+th.track-cell, td.track-cell { width: 16px; padding-right: 0; }
+.track-icon { position: relative; display: inline-flex; color: var(--muted); vertical-align: -3px; }
+.track-icon.has-tip { cursor: default; outline: none; }
+.track-name { display: inline-flex; align-items: center; gap: 6px; }
+.track-icon .tip {
+  display: none; position: absolute; left: calc(100% + 8px); top: -6px; z-index: 10;
+  flex-direction: column; gap: 2px; width: max-content; max-width: 260px; padding: 8px 10px;
+  background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0,0,0,.12); font-size: 12px; line-height: 1.4; white-space: normal;
+}
+.track-icon.has-tip:hover .tip, .track-icon.has-tip:focus .tip { display: flex; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 h3 { font-size: 14px; margin: 16px 0 8px; }
 .tab-block { margin-top: 28px; }
 .tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line); }
@@ -314,9 +342,6 @@ main:has(.prs-page) { max-width: 1400px; }
 .side-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .side-count { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .list-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
-.sort { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; }
-.sort select { padding: 3px 8px; font-size: 13px; }
-.sort .dir { white-space: nowrap; }
 @media (max-width: 900px) {
   .prs-page { grid-template-columns: minmax(0, 1fr); gap: 12px; }
   aside.prs-side { display: none; }

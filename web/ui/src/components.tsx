@@ -12,7 +12,6 @@ const statusTone: Record<string, Tone> = {
   on: 'ok', 'dry-run': 'info', off: 'idle', warn: 'warn', fail: 'err', skip: 'idle',
   success: 'ok', failure: 'err', cancelled: 'err', timed_out: 'err', superseded: 'idle', skipped: 'idle', neutral: 'idle',
   open: 'info',
-  watching: 'ok', stopped: 'idle',
 };
 const statusLabel: Record<string, string> = {
   changes_requested: 'changes requested', unresolved_comments: 'unresolved comments',
@@ -23,6 +22,35 @@ const ciPill: Record<string, [Tone, string]> = {
   success: ['ok', 'CI passed'], failure: ['err', 'CI failed'], pending: ['info', 'CI running'],
   none: ['idle', 'no CI'], unknown: ['idle', 'CI unknown'],
 };
+/** Tracking state (see tracking in format.ts): a plain icon, no colour. */
+const trackIcon: Record<string, ReactNode> = {
+  // eye
+  active: <><path d="M1.5 8S4 3 8 3s6.5 5 6.5 5-2.5 5-6.5 5S1.5 8 1.5 8Z" /><circle cx="8" cy="8" r="2" /></>,
+  // eye, crossed out
+  paused: <><path d="M6.6 3.2A6 6 0 0 1 8 3c4 0 6.5 5 6.5 5a11 11 0 0 1-1.6 2.3M4.3 4.3C2.5 5.5 1.5 8 1.5 8S4 13 8 13a6 6 0 0 0 3.7-1.3" /><path d="M2 2l12 12" /></>,
+  // check mark
+  done: <path d="M3 8.5l3.2 3L13 4.5" />,
+};
+export const trackLabel: Record<string, string> = { active: 'Active', paused: 'Paused', done: 'Done' };
+
+/**
+ * Tracking state icon. With tip, hovering or focusing it shows a small
+ * popover with the details (when it was checked, what comes next).
+ */
+export function TrackIcon({ state, tip }: { state: string; tip?: ReactNode }) {
+  const icon = (
+    <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.5"
+      strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{trackIcon[state]}</svg>
+  );
+  if (!tip) return <span className="track-icon" title={trackLabel[state] ?? state}>{icon}</span>;
+  return (
+    <span className="track-icon has-tip" tabIndex={0} aria-label={trackLabel[state] ?? state}>
+      {icon}
+      <span className="tip" role="tooltip">{tip}</span>
+    </span>
+  );
+}
+
 export const ciLabel = (ci: string) => ciPill[ci]?.[1] ?? 'CI ' + ci;
 
 /** Words for health statuses: the API keeps ok/warn/fail, people read these. */
