@@ -43,6 +43,7 @@ export const watchState = (p: PR): 'watching' | 'paused' | 'stopped' =>
 /** Repository a PR belongs to, as shown in lists. Key includes the host. */
 export const repoKey = (p: PR) => `${p.host}/${p.owner}/${p.repo}`;
 export const repoName = (p: PR) => `${p.owner}/${p.repo}`;
+export const repoURL = (p: PR) => `https://${p.host}/${p.owner}/${p.repo}`;
 
 /** When the PR was opened; falls back to when watchcat started watching it. */
 export const prOpened = (p: PR) => p.snapshot?.opened_at ?? p.created_at;
