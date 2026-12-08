@@ -238,7 +238,7 @@ function Row({ p }: { p: PR }) {
   return (
     <tr className="click" onClick={(e) => { if (!(e.target as HTMLElement).closest('a')) navigate(`/pr/${p.id}`); }}>
       <td>
-        <a className="pr-link" href={prURL(p)} target="_blank" rel="noopener" title={prRef(p)}>{p.snapshot?.title || prRef(p)}</a>
+        <a className="pr-link" href={prURL(p)} target="_blank" rel="noopener" title={prRef(p)}>{p.snapshot?.title || prRef(p)}</a>{p.snapshot?.title && <> <span className="pr-num">#{p.number}</span></>}
         {p.snapshot?.head_ref && (
           <div className="pr-meta small">
             <span className="branches mono" title={`${p.snapshot.head_ref} into ${p.snapshot.base_ref ?? ''}`}>

@@ -190,7 +190,7 @@ label.check input { flex: none; }
 .pr-title h1 .title-link { color: var(--accent); overflow-wrap: anywhere; }
 .pr-title h1 .title-link:hover { text-decoration: underline; }
 .pr-head + .pr-meta { margin-top: 6px; font-size: 14px; }
-.repo-link { font-weight: 600; }
+.pr-num { color: var(--muted); font-weight: 400; }
 .pr-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; }
 table.state-row th, table.state-row td { white-space: nowrap; padding: 8px 12px; }
 table.state-row td { font-weight: 600; }

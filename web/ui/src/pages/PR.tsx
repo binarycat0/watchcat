@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api } from '../api';
 import { ActionButton, CIPill, Empty, PagerBar, Pill, SettingsLink, Tabs, Time, useServerPage, useToast } from '../components';
-import { ago, human, prRef, repoKey, repoName, repoURL, watchState } from '../format';
+import { ago, human, prRef, watchState } from '../format';
 import type { AgentSession, CIRun, PRDetail, RuleInfo, Snapshot } from '../types';
 import { TaskTable } from './Tasks';
 import { WatchActions } from '../WatchActions';
@@ -30,7 +30,7 @@ export function PRPage() {
       <div className="muted small"><Link to="/">Pull requests</Link> /</div>
       <div className="pr-head">
         <div className="pr-title">
-          <h1><a className="title-link" href={p.url} target="_blank" rel="noopener">{s?.title || prRef(p)}</a></h1>
+          <h1><a className="title-link" href={p.url} target="_blank" rel="noopener">{s?.title || prRef(p)}</a>{s?.title && <> <span className="pr-num">#{p.number}</span></>}</h1>
           <Pill status={ws} />
           <span className="muted small">
             checked <Time ts={p.last_checked}>{ago(p.last_checked)}</Time>
@@ -39,16 +39,14 @@ export function PRPage() {
         </div>
         <WatchActions p={p} variant="menu" onRemoved={() => navigate('/')} />
       </div>
-      <div className="pr-meta">
-        <a className="repo-link" href={repoURL(p)} target="_blank" rel="noopener" title={repoKey(p)}>{repoName(p)}</a>
-        <a className="muted" href={p.url} target="_blank" rel="noopener">#{p.number}</a>
-        {s?.head_ref && (
+      {s?.head_ref && (
+        <div className="pr-meta">
           <span className="branches mono" title={`${s.head_ref} into ${s.base_ref ?? ''}`}>
             {s.base_ref && <><span className="branch">{s.base_ref}</span> ← </>}
             <span className="branch">{s.head_ref}</span>
           </span>
-        )}
-      </div>
+        </div>
+      )}
       <div className="pr-sub">
         <Pill status={p.status} />
         <CIPill ci={p.ci_status} title={p.ci_summary} />
