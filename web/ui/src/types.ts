@@ -13,9 +13,11 @@ export interface Snapshot {
   failed_checks?: Check[];
   pending_checks?: string[];
   unresolved_threads: number;
+  head_ref?: string;
   base_ref?: string;
   auto_merge?: boolean;
   opened_at?: string;
+  updated_at?: string;
   merged_at?: string;
   closed_at?: string;
 }

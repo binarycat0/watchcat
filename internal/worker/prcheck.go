@@ -142,8 +142,9 @@ func (h *PRCheck) Handle(ctx context.Context, t core.Task) error {
 }
 
 // BackfillLifecycle queues one check for PRs whose snapshot predates the
-// GitHub timestamps the report needs (opened/merged/closed). Merged PRs are
-// paused, so without this they would never be fetched again.
+// GitHub fields the report and the PR list need (opened, updated, merged
+// and closed times, source branch). Merged PRs are paused, so without this they would never
+// be fetched again.
 func BackfillLifecycle(ctx context.Context, store *core.Store) (int, error) {
 	prs, err := store.ListPRs(ctx)
 	if err != nil {
@@ -155,7 +156,7 @@ func BackfillLifecycle(ctx context.Context, store *core.Store) (int, error) {
 		if s == nil {
 			continue
 		}
-		missing := s.OpenedAt == nil ||
+		missing := s.OpenedAt == nil || s.UpdatedAt == nil || s.HeadRef == "" ||
 			(s.State == "MERGED" && s.MergedAt == nil) || (s.State == "CLOSED" && s.ClosedAt == nil)
 		if !missing {
 			continue

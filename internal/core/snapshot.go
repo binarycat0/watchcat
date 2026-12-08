@@ -20,13 +20,17 @@ type Snapshot struct {
 	FailedChecks   []Check  `json:"failed_checks,omitempty"`
 	PendingChecks  []string `json:"pending_checks,omitempty"`
 	Unresolved     int      `json:"unresolved_threads"`
+	HeadRef        string   `json:"head_ref,omitempty"` // source branch
 	BaseRef        string   `json:"base_ref,omitempty"`
 	AutoMerge      bool     `json:"auto_merge,omitempty"` // GitHub auto-merge is enabled
 	// Lifecycle timestamps from GitHub, for the report. Pointers: nil means
 	// not happened (or not fetched yet, for snapshots from older versions).
 	OpenedAt *time.Time `json:"opened_at,omitempty"`
-	MergedAt *time.Time `json:"merged_at,omitempty"`
-	ClosedAt *time.Time `json:"closed_at,omitempty"`
+	// UpdatedAt is the PR's last activity on the host (commits, comments,
+	// reviews); the web UI sorts by it.
+	UpdatedAt *time.Time `json:"updated_at,omitempty"`
+	MergedAt  *time.Time `json:"merged_at,omitempty"`
+	ClosedAt  *time.Time `json:"closed_at,omitempty"`
 }
 
 // Check is one failing CI check, with a link to its logs.
