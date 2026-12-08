@@ -24,6 +24,10 @@ create it (e.g. after "gh pr create"); watchcat then checks it on a schedule
 and may queue prompts back into your session when CI fails or reviewers
 leave unresolved threads, depending on the user's settings.
 Use pr_status to see a PR's checks, failing jobs and review state.
+To find a PR this session didn't create (e.g. the user asks about a PR
+another session was working on), use list_prs; it lists every PR watchcat
+tracks. To take such a PR over, call reassign_pr: follow-ups then come to
+your session, and the earlier sessions stay in the PR's session history.
 These tools never merge, retrigger CI or change settings; ask the user for that.
 Arguments are optional: the PR defaults to the current branch's PR and the
 session to the opencode session working in this directory.`
@@ -63,6 +67,14 @@ func cmdMCP(e env, args []string) error {
 				InputSchema: schema(map[string]any{"pr": prArg}), Handler: t.prStatus},
 			{Name: "my_prs", Description: "PRs linked to your opencode session, with their PR and CI status.",
 				InputSchema: schema(map[string]any{"session_id": sessionArg}), Handler: t.myPRs},
+			{Name: "list_prs", Description: "Every PR watchcat tracks, whichever session it is linked to: tracking state, PR and CI status, title, branch and linked session. Use it to find a PR the user asks about that isn't yours. By default PRs that are done (merged or closed) are left out.",
+				InputSchema: schema(map[string]any{
+					"query":    map[string]any{"type": "string", "description": "Only PRs whose title, branch, repository, number or linked session contains this text (case-insensitive)."},
+					"repo":     map[string]any{"type": "string", "description": "Only PRs in this repository, as owner/repo."},
+					"tracking": map[string]any{"type": "string", "enum": []string{"active", "paused", "done", "open", "all"}, "description": "Tracking state: active, paused, done (merged or closed), open (active or paused; the default) or all."},
+				}), Handler: t.listPRs},
+			{Name: "reassign_pr", Description: "Link a watched PR to another session, by default yours, e.g. to take over a PR whose original session is lost or no longer used. Follow-up prompts then go to the new session. The previous session is kept in the PR's session history (see pr_status).",
+				InputSchema: schema(map[string]any{"pr": prArg, "session_id": sessionArg}), Handler: t.reassignPR},
 			{Name: "check_now", Description: "Ask watchcat to re-check a PR now instead of waiting for the next scheduled check (e.g. after you pushed). Read the result with pr_status a minute later.",
 				InputSchema: schema(map[string]any{"pr": prArg}), Handler: t.checkNow},
 			{Name: "unwatch_pr", Description: "Unlink a PR from your session and pause checks (history is kept). Use when you hand the PR over or abandon it.",
@@ -210,7 +222,7 @@ func (t *mcpTools) watchPR(ctx context.Context, raw json.RawMessage) (string, er
 	default:
 		return "", daemonErr(err)
 	}
-	if err := t.cl.BindAgent(ctx, id, session, ""); err != nil {
+	if _, err := t.cl.BindAgent(ctx, id, session, ""); err != nil {
 		return "", fmt.Errorf("watching %s, but linking session %s failed: %w", ref, session, err)
 	}
 	d, err := t.cl.GetPR(ctx, id)
@@ -263,8 +275,23 @@ func (t *mcpTools) prStatus(ctx context.Context, raw json.RawMessage) (string, e
 	}
 	if d.AgentSession != "" {
 		fmt.Fprintf(&b, "linked session: %s\n", d.AgentSession)
+	} else {
+		b.WriteString("linked session: none\n")
 	}
+	writeSessions(&b, d.Sessions)
 	return b.String(), nil
+}
+
+// writeSessions lists the sessions a PR has been linked to, so an agent can
+// tell who worked on it before.
+func writeSessions(b *strings.Builder, ss []core.PRSession) {
+	for _, s := range ss {
+		when := "linked " + ago(&s.LastLinked)
+		if s.Unlinked != nil {
+			when = "earlier session, unlinked " + ago(s.Unlinked)
+		}
+		fmt.Fprintf(b, "session history: %s (%s; worktree %s; %d prompts sent)\n", s.Session, when, orDash(s.Worktree), s.Prompts)
+	}
 }
 
 // latestRuns keeps the newest run of each job on the head commit.
@@ -305,6 +332,95 @@ func (t *mcpTools) myPRs(ctx context.Context, raw json.RawMessage) (string, erro
 	return b.String(), nil
 }
 
+func (t *mcpTools) listPRs(ctx context.Context, raw json.RawMessage) (string, error) {
+	var a struct {
+		Query    string `json:"query"`
+		Repo     string `json:"repo"`
+		Tracking string `json:"tracking"`
+	}
+	if err := json.Unmarshal(raw, &a); err != nil {
+		return "", fmt.Errorf("invalid arguments: %w", err)
+	}
+	q, repo := strings.ToLower(strings.TrimSpace(a.Query)), strings.ToLower(strings.Trim(strings.TrimSpace(a.Repo), "/"))
+	mode := strings.ToLower(strings.TrimSpace(a.Tracking))
+	switch mode {
+	case "":
+		mode = "open"
+	case core.TrackingActive, core.TrackingPaused, core.TrackingDone, "open", "all":
+	default:
+		return "", fmt.Errorf("tracking must be active, paused, done, open or all")
+	}
+	prs, err := t.cl.ListPRs(ctx)
+	if err != nil {
+		return "", daemonErr(err)
+	}
+	// Best effort: mark PRs linked to the caller, but don't fail without it.
+	mine, _ := t.session(ctx, "")
+	var b strings.Builder
+	n, hidden := 0, 0
+	for _, p := range prs {
+		tr := p.Tracking()
+		if repo != "" && strings.ToLower(p.Owner+"/"+p.Repo) != repo {
+			continue
+		}
+		var title, branch string
+		if p.Snapshot != nil {
+			title, branch = p.Snapshot.Title, p.Snapshot.HeadRef
+		}
+		if q != "" && !strings.Contains(strings.ToLower(strings.Join([]string{p.Ref(), p.URL(), title, branch, p.AgentSession}, " ")), q) {
+			continue
+		}
+		if !(mode == "all" || mode == tr || (mode == "open" && tr != core.TrackingDone)) {
+			hidden++
+			continue
+		}
+		n++
+		session := "none"
+		if p.AgentSession != "" {
+			session = p.AgentSession
+			if p.AgentSession == mine {
+				session += " (this session)"
+			}
+		}
+		fmt.Fprintf(&b, "%s %s\n  title: %s\n  branch: %s; tracking: %s; PR %s, CI %s; linked session: %s\n",
+			p.Ref(), p.URL(), orDash(title), orDash(branch), tr, p.Status, p.CIStatus, session)
+	}
+	if n == 0 {
+		b.WriteString("No tracked PRs match.")
+	}
+	if hidden > 0 {
+		fmt.Fprintf(&b, "\n%d more PRs match in other tracking states; pass tracking \"all\" to see them.", hidden)
+	}
+	return strings.TrimRight(b.String(), "\n"), nil
+}
+
+func (t *mcpTools) reassignPR(ctx context.Context, raw json.RawMessage) (string, error) {
+	a, err := parseArgs(raw)
+	if err != nil {
+		return "", err
+	}
+	id, ref, err := t.watchedID(ctx, a.PR)
+	if err != nil {
+		return "", err
+	}
+	session, err := t.session(ctx, a.SessionID)
+	if err != nil {
+		return "", err
+	}
+	r, err := t.cl.BindAgent(ctx, id, session, "")
+	if err != nil {
+		return "", daemonErr(err)
+	}
+	switch r.Previous {
+	case "":
+		return fmt.Sprintf("Linked %s to session %s (worktree %s). It had no session before.", ref, session, r.Worktree), nil
+	case session:
+		return fmt.Sprintf("%s was already linked to session %s (worktree %s).", ref, session, r.Worktree), nil
+	}
+	return fmt.Sprintf("Reassigned %s from session %s to %s (worktree %s). Follow-ups now go to %s; %s stays in the PR's session history.",
+		ref, r.Previous, session, r.Worktree, session, r.Previous), nil
+}
+
 func (t *mcpTools) checkNow(ctx context.Context, raw json.RawMessage) (string, error) {
 	a, err := parseArgs(raw)
 	if err != nil {
@@ -329,7 +445,7 @@ func (t *mcpTools) unwatchPR(ctx context.Context, raw json.RawMessage) (string, 
 	if err != nil {
 		return "", err
 	}
-	if err := t.cl.BindAgent(ctx, id, "", ""); err != nil {
+	if _, err := t.cl.BindAgent(ctx, id, "", ""); err != nil {
 		return "", daemonErr(err)
 	}
 	if err := t.cl.SetPaused(ctx, id, true); err != nil {
@@ -360,6 +476,13 @@ func short(sha string) string {
 		return sha[:7]
 	}
 	return sha
+}
+
+func orDash(s string) string {
+	if s == "" {
+		return "-"
+	}
+	return s
 }
 
 func orNone(s string) string {

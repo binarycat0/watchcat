@@ -104,3 +104,23 @@ type Event struct {
 	Message   string    `json:"message"`
 	CreatedAt time.Time `json:"created_at"`
 }
+
+// Tracking states: whether watchcat is still checking a PR, apart from the
+// PR's own status. Merged and closed PRs are paused automatically and count
+// as done.
+const (
+	TrackingActive = "active"
+	TrackingPaused = "paused"
+	TrackingDone   = "done"
+)
+
+// Tracking returns the PR's tracking state.
+func (p PR) Tracking() string {
+	switch {
+	case p.Status == StatusMerged || p.Status == StatusClosed:
+		return TrackingDone
+	case p.Paused:
+		return TrackingPaused
+	}
+	return TrackingActive
+}

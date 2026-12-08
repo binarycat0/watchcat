@@ -4,7 +4,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { api } from '../api';
 import { ActionButton, CIPill, Empty, PagerBar, Pill, SettingsLink, Tabs, TrackIcon, trackLabel, Time, useServerPage, useToast } from '../components';
 import { ago, human, prRef, tracking } from '../format';
-import type { AgentSession, CIRun, PRDetail, RuleInfo, Snapshot } from '../types';
+import type { AgentSession, CIRun, PRDetail, PRSession, RuleInfo, Snapshot } from '../types';
 import { TaskTable } from './Tasks';
 import { WatchActions } from '../WatchActions';
 
@@ -86,6 +86,7 @@ export function PRPage() {
           {tab === 'automations' && (<>
             <h3>AI agent session</h3>
             <AgentSection p={p} rules={rules.data} />
+            {!!p.sessions?.length && <SessionHistory sessions={p.sessions} />}
             {rules.data && <Rules rules={rules.data} />}
           </>)}
         </div>
@@ -166,7 +167,10 @@ function AgentSection({ p, rules }: { p: PRDetail; rules?: RuleInfo[] }) {
   const qc = useQueryClient();
   const bind = useMutation({
     mutationFn: (s: string) => api.bindAgent(p.id, s),
-    onSuccess: (_, s) => { setSession(''); toast(s ? 'Linked to ' + s : 'Unlinked'); },
+    onSuccess: (r, s) => {
+      setSession('');
+      toast(!s ? 'Unlinked' : r?.previous && r.previous !== s ? `Reassigned from ${r.previous} to ${s}` : 'Linked to ' + s);
+    },
     onError: (e: Error) => toast(e.message, true),
     onSettled: () => qc.invalidateQueries(),
   });
@@ -193,6 +197,28 @@ function AgentSection({ p, rules }: { p: PRDetail; rules?: RuleInfo[] }) {
         {s.unresolved_threads > 0 && <PromptButton id={p.id} rule="review_threads" what="review threads" mode={mode('review_threads')} />}
       </div>
     )}
+  </>);
+}
+
+/** Every session the PR has been linked to, the current one first. */
+function SessionHistory({ sessions }: { sessions: PRSession[] }) {
+  return (<>
+    <h3>Session history</h3>
+    <div className="table-scroll">
+      <table>
+        <thead><tr><th>Session</th><th className="hide-sm">Worktree</th><th>Linked</th><th>Unlinked</th><th>Prompts</th></tr></thead>
+        <tbody>{sessions.map((x) => (
+          <tr key={x.session}>
+            <td><span className="mono">{x.session}</span>{x.current && <span className="muted small"> · current</span>}</td>
+            <td className="hide-sm mono small">{x.worktree || '–'}</td>
+            <td className="nowrap"><Time ts={x.last_linked}>{ago(x.last_linked)}</Time></td>
+            <td className="nowrap">{x.unlinked ? <Time ts={x.unlinked}>{ago(x.unlinked)}</Time> : <span className="muted">–</span>}</td>
+            <td>{x.prompts}{x.last_prompt && <span className="muted small"> · last <Time ts={x.last_prompt}>{ago(x.last_prompt)}</Time></span>}</td>
+          </tr>
+        ))}</tbody>
+      </table>
+    </div>
+    <p className="muted small">Linking another session reassigns the PR: follow-up prompts go to the new session, and earlier ones stay listed here.</p>
   </>);
 }
 

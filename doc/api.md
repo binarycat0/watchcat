@@ -9,12 +9,12 @@ requests with a non-local `Host` or a cross-site `Origin` are rejected.
 | GET | `/health?refresh=1` | setup, daemon and tool health, same report as `watchcat health` (cached for a minute) |
 | GET | `/prs` | list |
 | POST | `/prs` | `{"ref": "<PR URL>"}` |
-| GET | `/prs/{id}` | PR and history |
+| GET | `/prs/{id}` | PR, history and `sessions` (every agent session it has been linked to, current first) |
 | DELETE | `/prs/{id}` | stop watching |
 | POST | `/prs/{id}/check` | check now |
 | POST | `/prs/{id}/retrigger` | re-run failed CI |
 | POST | `/prs/{id}/pause`, `/prs/{id}/resume` | |
-| PUT | `/prs/{id}/agent` | `{"session": "ses_...", "worktree": ""}`; empty session unlinks |
+| PUT | `/prs/{id}/agent` | `{"session": "ses_...", "worktree": ""}`; empty session unlinks, another session reassigns; returns `{"session", "worktree", "previous"}` |
 | POST | `/prs/{id}/agent/prompt` | `{"prompt": "ci_failed" \| "review_threads"}` |
 | GET | `/prs/{id}/rules` | workflow rules: mode, matches now, last fired |
 | GET | `/prs/{id}/events?limit=&offset=` | PR history, newest first (paged) |

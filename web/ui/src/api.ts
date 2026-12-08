@@ -35,7 +35,7 @@ export const api = {
   events: (id: number, limit: number, offset: number) =>
     call<Event[]>('GET', `/prs/${id}/events?limit=${limit}&offset=${offset}`),
   ciRuns: (id: number) => call<CIRun[]>('GET', `/prs/${id}/ci-runs`),
-  bindAgent: (id: number, session: string) => call<null>('PUT', `/prs/${id}/agent`, { session, worktree: '' }),
+  bindAgent: (id: number, session: string) => call<{ session: string; worktree: string; previous?: string }>('PUT', `/prs/${id}/agent`, { session, worktree: '' }),
   promptAgent: (id: number, prompt: string) =>
     call<{ dry_run: boolean }>('POST', `/prs/${id}/agent/prompt`, { prompt }),
   agentSessions: () => call<AgentSession[]>('GET', '/agent/sessions'),

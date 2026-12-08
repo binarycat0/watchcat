@@ -46,7 +46,18 @@ export interface PR {
 
 export interface Event { id: number; pr_id: number; kind: string; message: string; created_at: string }
 
-export interface PRDetail extends PR { url: string; events: Event[] }
+export interface PRSession {
+  session: string;
+  worktree?: string;
+  first_linked: string;
+  last_linked: string;
+  unlinked?: string;
+  current: boolean;
+  prompts: number;
+  last_prompt?: string;
+}
+
+export interface PRDetail extends PR { url: string; events: Event[]; sessions: PRSession[] }
 
 export interface Task {
   id: number;
