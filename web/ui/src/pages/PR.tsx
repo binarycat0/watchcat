@@ -41,12 +41,20 @@ export function PRPage() {
         </div>
         <WatchActions p={p} variant="menu" onRemoved={() => navigate('/')} />
       </div>
-      {s?.head_ref && (
+      {(s?.head_ref || p.agent_worktree) && (
         <div className="pr-meta">
-          <span className="branches mono" title={`${s.head_ref} into ${s.base_ref ?? ''}`}>
-            {s.base_ref && <><span className="branch">{s.base_ref}</span> ← </>}
-            <span className="branch">{s.head_ref}</span>
-          </span>
+          {s?.head_ref && (
+            <span className="branches mono" title={`${s.head_ref} into ${s.base_ref ?? ''}`}>
+              {s.base_ref && <><span className="branch">{s.base_ref}</span> ← </>}
+              <span className="branch">{s.head_ref}</span>
+            </span>
+          )}
+          {p.agent_worktree && (
+            <span className="worktree mono" title={`Worktree of agent session ${p.agent_session ?? ''}`}>
+              <span className="worktree-icon" aria-hidden="true">⎇</span>
+              <span className="sr-only">Worktree: </span>{p.agent_worktree}
+            </span>
+          )}
         </div>
       )}
       <div className="pr-sub">
