@@ -365,10 +365,11 @@ main:has(.prs-page) { max-width: 1400px; }
 
 /* CI run history strip on the PR page: one mark per run, oldest first. */
 .run-strip { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 3px; max-width: 360px; }
-.run-mark { display: inline-block; width: 8px; height: 14px; border-radius: 2px; background: var(--idle); opacity: .45; }
-.run-mark:hover { opacity: 1; }
-.run-mark.fail { background: var(--err); opacity: 1; }
-.run-mark.running { background: transparent; border: 1px solid var(--muted); opacity: 1; }
+.run-mark { display: inline-block; width: 8px; height: 14px; border-radius: 2px; background: var(--idle); }
+.run-mark:hover { outline: 2px solid var(--fg); outline-offset: 1px; }
+.run-mark.ok { background: var(--ok); }
+.run-mark.fail { background: var(--err); }
+.run-mark.running { background: transparent; border: 1px solid var(--info); }
 .run-mark.other { background: transparent; border: 1px dashed var(--muted); }
 .run-mark.new-commit { margin-left: 6px; }
 .show-sm { display: none; }
