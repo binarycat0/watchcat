@@ -8,7 +8,7 @@ import type { AgentSession, CIRun, PRDetail, PRSession, RuleInfo, Snapshot } fro
 import { TaskTable } from './Tasks';
 import { WatchActions } from '../WatchActions';
 
-type Tab = 'history' | 'tasks' | 'automations';
+type Tab = 'history' | 'ci' | 'tasks' | 'automations';
 
 export function PRPage() {
   const id = Number(useParams().id);
@@ -16,7 +16,7 @@ export function PRPage() {
   const rules = useQuery({ queryKey: ['rules', id], queryFn: () => api.rules(id) });
   const runs = useQuery({ queryKey: ['ci-runs', id], queryFn: () => api.ciRuns(id) });
   const [params, setParams] = useSearchParams();
-  const tab = (['history', 'tasks', 'automations'].includes(params.get('tab') ?? '') ? params.get('tab') : 'history') as Tab;
+  const tab = (['history', 'ci', 'tasks', 'automations'].includes(params.get('tab') ?? '') ? params.get('tab') : 'history') as Tab;
   const navigate = useNavigate();
 
   if (pr.isError) return <Empty>{(pr.error as Error).message}</Empty>;
@@ -68,7 +68,6 @@ export function PRPage() {
         <h2>Pending checks</h2>
         <ul className="list">{s.pending_checks.map((n) => <li key={n}>{n}</li>)}</ul>
       </>)}
-      {!!runs.data?.length && <CIRuns runs={runs.data} head={s?.head_sha} />}
 
       <div className="tab-block">
         <Tabs<Tab>
@@ -76,12 +75,14 @@ export function PRPage() {
           onChange={(t) => setParams(t === 'history' ? {} : { tab: t }, { replace: true })}
           tabs={[
             { key: 'history', label: 'History' },
+            { key: 'ci', label: <>CI runs{runs.data?.length ? <span className="tab-note"> · {runs.data.length}</span> : null}</> },
             { key: 'tasks', label: 'Tasks' },
             { key: 'automations', label: <>Automations{p.agent_session ? <span className="tab-note"> · agent linked</span> : null}</> },
           ]}
         />
         <div className="tab-panel" role="tabpanel">
           {tab === 'history' && <History id={id} />}
+          {tab === 'ci' && (runs.data?.length ? <CIRuns runs={runs.data} head={s?.head_sha} /> : <Empty>No CI runs recorded yet.</Empty>)}
           {tab === 'tasks' && <PRTasks id={id} />}
           {tab === 'automations' && (<>
             <h3>AI agent session</h3>
@@ -234,32 +235,63 @@ function PromptButton({ id, rule, what, mode }: { id: number; rule: string; what
   );
 }
 
+/**
+ * CI runs as one row per job, however many commits the PR went through: the
+ * latest run's result and duration, then a strip with a mark per run (oldest
+ * left), split by commit. Hovering a mark tells the commit, result and time.
+ */
 function CIRuns({ runs, head }: { runs: CIRun[]; head?: string }) {
-  const bySha = new Map<string, CIRun[]>();
-  for (const r of runs) bySha.set(r.head_sha, [...(bySha.get(r.head_sha) ?? []), r]);
   const duration = (r: CIRun) => r.completed_at
     ? human((new Date(r.completed_at).getTime() - new Date(r.started_at).getTime()) / 1000)
     : `running for ${human((Date.now() - new Date(r.started_at).getTime()) / 1000)}`;
+  const byJob = new Map<string, CIRun[]>(); // runs arrive newest first
+  for (const r of runs) byJob.set(r.name, [...(byJob.get(r.name) ?? []), r]);
+  const commits = new Set(runs.map((r) => r.head_sha)).size;
+  // Jobs on the current commit first, failing ones on top; the rest after.
+  const rank = (rs: CIRun[]) => (rs[0].head_sha === head ? 0 : 2) + (rs[0].result === 'failure' ? 0 : 1);
+  const jobs = [...byJob.entries()].sort(([a, x], [b, y]) => rank(x) - rank(y) || a.localeCompare(b));
   return (<>
-    <h2>CI runs</h2>
-    <table>
-      <thead><tr><th>Job</th><th>Result</th><th className="hide-sm">Started</th><th>Duration</th></tr></thead>
-      {[...bySha.entries()].map(([sha, rs]) => (
-        <tbody key={sha}>
-          <tr className="health-head"><td colSpan={4}><span className="mono">{sha.slice(0, 7)}</span>{' '}
-            {sha === head && <span className="muted small">current commit</span>}</td></tr>
-          {rs.map((r) => (
-            <tr key={r.id}>
-              <td>{r.url ? <a href={r.url} target="_blank" rel="noopener">{r.name}</a> : r.name}</td>
-              <td><Pill status={r.result || 'running'} /></td>
-              <td className="hide-sm"><Time ts={r.started_at}>{ago(r.started_at)}</Time></td>
-              <td>{duration(r)}</td>
+    <p className="muted small">{runs.length} runs over {commits} {commits === 1 ? 'commit' : 'commits'}; one row per job, newest result first.</p>
+    <div className="table-scroll">
+      <table>
+        <thead><tr><th>Job</th><th>Latest</th><th className="hide-sm">History <span className="muted">(oldest first)</span></th></tr></thead>
+        <tbody>{jobs.map(([name, rs]) => {
+          const last = rs[0];
+          const stale = last.head_sha !== head;
+          return (
+            <tr key={name}>
+              <td>
+                {last.url ? <a href={last.url} target="_blank" rel="noopener">{name}</a> : name}
+                <div className="show-sm"><RunStrip runs={[...rs].reverse()} duration={duration} /></div>
+              </td>
+              <td>
+                <Pill status={last.result || 'running'} /> <span className="muted small nowrap">{duration(last)}</span>
+                {stale && <div className="muted small">on <span className="mono">{last.head_sha.slice(0, 7)}</span>, not the current commit</div>}
+              </td>
+              <td className="hide-sm"><RunStrip runs={[...rs].reverse()} duration={duration} /></td>
             </tr>
-          ))}
-        </tbody>
-      ))}
-    </table>
+          );
+        })}</tbody>
+      </table>
+    </div>
   </>);
+}
+
+/** A mark per run, oldest first, with a gap where the commit changes. */
+function RunStrip({ runs, duration }: { runs: CIRun[]; duration: (r: CIRun) => string }) {
+  return (
+    <span className="run-strip">
+      {runs.map((r, i) => {
+        const result = r.result || 'running';
+        const tip = `${r.head_sha.slice(0, 7)} · ${result} · ${duration(r)} · ${new Date(r.started_at).toLocaleString()}`;
+        const cls = `run-mark ${result === 'failure' ? 'fail' : result === 'running' ? 'running' : result === 'success' ? 'ok' : 'other'}` +
+          (i > 0 && runs[i - 1].head_sha !== r.head_sha ? ' new-commit' : '');
+        return r.url
+          ? <a key={r.id} className={cls} href={r.url} target="_blank" rel="noopener" title={tip} aria-label={tip} />
+          : <span key={r.id} className={cls} title={tip} aria-label={tip} />;
+      })}
+    </span>
+  );
 }
 
 function Rules({ rules }: { rules: RuleInfo[] }) {
