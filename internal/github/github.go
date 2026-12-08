@@ -32,7 +32,7 @@ type GH struct {
 const query = `query($owner:String!,$repo:String!,$number:Int!){
   repository(owner:$owner,name:$repo){
     pullRequest(number:$number){
-      title state isDraft mergeable reviewDecision headRefOid baseRefName autoMergeRequest{enabledAt} createdAt mergedAt closedAt
+      title state isDraft mergeable reviewDecision headRefOid baseRefName autoMergeRequest{enabledAt} createdAt updatedAt mergedAt closedAt
       commits(last:1){nodes{commit{statusCheckRollup{contexts(first:100){nodes{
         __typename
         ... on CheckRun{name status conclusion detailsUrl}
@@ -57,6 +57,7 @@ type response struct {
 				HeadRefOid     string     `json:"headRefOid"`
 				BaseRefName    string     `json:"baseRefName"`
 				CreatedAt      *time.Time `json:"createdAt"`
+				UpdatedAt      *time.Time `json:"updatedAt"`
 				MergedAt       *time.Time `json:"mergedAt"`
 				ClosedAt       *time.Time `json:"closedAt"`
 				AutoMerge      *struct {
@@ -143,7 +144,7 @@ func Parse(body []byte) (core.Snapshot, error) {
 		Title: pr.Title, State: pr.State, Draft: pr.IsDraft, Mergeable: pr.Mergeable,
 		ReviewDecision: pr.ReviewDecision, HeadSHA: pr.HeadRefOid, CI: core.CINone,
 		BaseRef: pr.BaseRefName, AutoMerge: pr.AutoMerge != nil,
-		OpenedAt: pr.CreatedAt, MergedAt: pr.MergedAt, ClosedAt: pr.ClosedAt,
+		OpenedAt: pr.CreatedAt, UpdatedAt: pr.UpdatedAt, MergedAt: pr.MergedAt, ClosedAt: pr.ClosedAt,
 	}
 	for _, t := range pr.ReviewThreads.Nodes {
 		if !t.IsResolved && !t.IsOutdated {

@@ -16,6 +16,7 @@ export interface Snapshot {
   base_ref?: string;
   auto_merge?: boolean;
   opened_at?: string;
+  updated_at?: string;
   merged_at?: string;
   closed_at?: string;
 }

@@ -1,44 +1,202 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { WatchActions } from '../WatchActions';
 import { api } from '../api';
 import { Empty, Pill, Time, useToast } from '../components';
-import { ago, needsAttention, prRef, prURL, watchState } from '../format';
+import { ago, needsAttention, prOpened, prRef, prUpdated, prURL, repoKey, repoName, watchState } from '../format';
 import type { PR } from '../types';
 
 type Filter = 'all' | 'attention' | 'paused';
+type Sort = 'updated' | 'created';
+type Dir = 'desc' | 'asc';
+
+/** How the list is filtered and sorted; kept in this browser between visits. */
+interface View {
+  repo: string | null; // repoKey, null = all repositories
+  hidden: string[]; // PR statuses not shown
+  filter: Filter;
+  sort: Sort;
+  dir: Dir;
+}
+
+const DEFAULT_VIEW: View = { repo: null, hidden: [], filter: 'all', sort: 'updated', dir: 'desc' };
+const VIEW_KEY = 'watchcat.prs.view';
+
+// Statuses in the order the sidebar lists them: open ones by urgency, then finished.
+const STATUS_ORDER = [
+  'conflict', 'ci_failed', 'error', 'changes_requested', 'unresolved_comments', 'ci_running', 'ok', 'unknown',
+  'merged', 'closed',
+];
+const FINISHED = ['merged', 'closed'];
+
+function loadView(): View {
+  try {
+    const v = JSON.parse(localStorage.getItem(VIEW_KEY) ?? '{}');
+    return {
+      repo: typeof v.repo === 'string' ? v.repo : null,
+      hidden: Array.isArray(v.hidden) ? v.hidden.filter((s: unknown) => typeof s === 'string') : [],
+      filter: ['all', 'attention', 'paused'].includes(v.filter) ? v.filter : DEFAULT_VIEW.filter,
+      sort: ['updated', 'created'].includes(v.sort) ? v.sort : DEFAULT_VIEW.sort,
+      dir: ['desc', 'asc'].includes(v.dir) ? v.dir : DEFAULT_VIEW.dir,
+    };
+  } catch {
+    return DEFAULT_VIEW;
+  }
+}
+
+function useView() {
+  const [view, setView] = useState<View>(loadView);
+  useEffect(() => {
+    try {
+      localStorage.setItem(VIEW_KEY, JSON.stringify(view));
+    } catch {
+      // Storage full or disabled: the view still works for this visit.
+    }
+  }, [view]);
+  const update = (patch: Partial<View>) => setView((v) => ({ ...v, ...patch }));
+  return [view, update] as const;
+}
+
+const byStatus = (a: string, b: string) => {
+  const ia = STATUS_ORDER.indexOf(a), ib = STATUS_ORDER.indexOf(b);
+  return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || a.localeCompare(b);
+};
 
 export function PRsPage() {
   const prs = useQuery({ queryKey: ['prs'], queryFn: api.prs });
-  const [filter, setFilter] = useState<Filter>('all');
+  const [view, update] = useView();
+  const [showFilters, setShowFilters] = useState(false); // narrow screens only
   const list = prs.data ?? [];
-  const counts = { all: list.length, attention: list.filter(needsAttention).length, paused: list.filter((p) => watchState(p) === 'paused').length };
-  const shown = list.filter((p) => filter === 'all' || (filter === 'attention' ? needsAttention(p) : watchState(p) === 'paused'));
+
+  // A saved repository that is no longer watched falls back to all.
+  const repos = new Map<string, { name: string; count: number }>();
+  for (const p of list) {
+    const r = repos.get(repoKey(p)) ?? { name: repoName(p), count: 0 };
+    r.count++;
+    repos.set(repoKey(p), r);
+  }
+  const repo = view.repo && repos.has(view.repo) ? view.repo : null;
+  const inRepo = list.filter((p) => !repo || repoKey(p) === repo);
+
+  const statusCounts = new Map<string, number>();
+  for (const p of inRepo) statusCounts.set(p.status, (statusCounts.get(p.status) ?? 0) + 1);
+  // Hidden statuses stay listed with 0 so they can be turned back on.
+  const statuses = [...new Set([...statusCounts.keys(), ...view.hidden])].sort(byStatus);
+  const visible = inRepo.filter((p) => !view.hidden.includes(p.status));
+
+  const counts = {
+    all: visible.length,
+    attention: visible.filter(needsAttention).length,
+    paused: visible.filter((p) => watchState(p) === 'paused').length,
+  };
+  const when = view.sort === 'updated' ? prUpdated : prOpened;
+  const shown = visible
+    .filter((p) => view.filter === 'all' || (view.filter === 'attention' ? needsAttention(p) : watchState(p) === 'paused'))
+    .sort((a, b) => {
+      const d = new Date(when(a)).getTime() - new Date(when(b)).getTime();
+      return (view.dir === 'asc' ? d : -d) || a.id - b.id;
+    });
+
+  const toggleStatus = (s: string) =>
+    update({ hidden: view.hidden.includes(s) ? view.hidden.filter((h) => h !== s) : [...view.hidden, s] });
+  const onlyOpen = FINISHED.every((s) => view.hidden.includes(s)) && view.hidden.length === FINISHED.length;
+  const filtered = repo !== null || view.hidden.length > 0 || view.filter !== 'all';
+
+  const filters = (
+    <>
+      <section>
+        <h2>Repositories</h2>
+        <ul className="side-list">
+          <li>
+            <button className={`side-item ${repo === null ? 'on' : ''}`} onClick={() => update({ repo: null })}>
+              <span className="side-name">All repositories</span><span className="side-count">{list.length}</span>
+            </button>
+          </li>
+          {[...repos.entries()].sort((a, b) => a[1].name.localeCompare(b[1].name)).map(([key, r]) => (
+            <li key={key}>
+              <button className={`side-item ${repo === key ? 'on' : ''}`} title={key}
+                onClick={() => update({ repo: repo === key ? null : key })}>
+                <span className="side-name">{r.name}</span><span className="side-count">{r.count}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </section>
+      <section>
+        <div className="side-head">
+          <h2>Status</h2>
+          <span className="side-presets">
+            <button className={`link ${view.hidden.length === 0 ? 'on' : ''}`} onClick={() => update({ hidden: [] })}>All</button>
+            <button className={`link ${onlyOpen ? 'on' : ''}`} onClick={() => update({ hidden: [...FINISHED] })}>Open only</button>
+          </span>
+        </div>
+        {statuses.length === 0 && <div className="muted small">No PRs yet.</div>}
+        <ul className="side-list">
+          {statuses.map((s) => (
+            <li key={s}>
+              <label className="side-item check">
+                <input type="checkbox" checked={!view.hidden.includes(s)} onChange={() => toggleStatus(s)} />
+                <span className="side-name"><Pill status={s} /></span>
+                <span className="side-count">{statusCounts.get(s) ?? 0}</span>
+              </label>
+            </li>
+          ))}
+        </ul>
+      </section>
+    </>
+  );
+  const active = (repo !== null ? 1 : 0) + view.hidden.length;
 
   return (
-    <>
-      <h1>Pull requests</h1>
-      <div className="toolbar stacked">
-        <AddForm />
-        <div className="chips">
-          {(['all', 'attention', 'paused'] as Filter[]).map((f) => (
-            <button key={f} className={`chip ${filter === f ? 'on' : ''}`} onClick={() => setFilter(f)}>
-              {{ all: 'All', attention: 'Needs attention', paused: 'Paused' }[f]} {counts[f]}
+    <div className="prs-page">
+      <aside className="prs-side" aria-label="Filters">{filters}</aside>
+
+      <div className="prs-main">
+        <h1>Pull requests</h1>
+        <div className="toolbar stacked">
+          <AddForm />
+          <div className="list-controls">
+            <div className="chips">
+              {(['all', 'attention', 'paused'] as Filter[]).map((f) => (
+                <button key={f} className={`chip ${view.filter === f ? 'on' : ''}`} onClick={() => update({ filter: f })}>
+                  {{ all: 'All', attention: 'Needs attention', paused: 'Paused' }[f]} {counts[f]}
+                </button>
+              ))}
+            </div>
+            <button type="button" className={`filters-toggle ${showFilters ? 'on' : ''}`} aria-expanded={showFilters}
+              onClick={() => setShowFilters(!showFilters)}>
+              Filters{active ? ` (${active})` : ''}
             </button>
-          ))}
+            <label className="sort">
+              <span className="muted small">Sort</span>
+              <select value={view.sort} onChange={(e) => update({ sort: e.target.value as Sort })} aria-label="Sort by">
+                <option value="updated">Updated</option>
+                <option value="created">Created</option>
+              </select>
+              <button type="button" className="dir" onClick={() => update({ dir: view.dir === 'desc' ? 'asc' : 'desc' })}
+                title={view.dir === 'desc' ? 'Newest first' : 'Oldest first'} aria-label={view.dir === 'desc' ? 'Newest first' : 'Oldest first'}>
+                {view.dir === 'desc' ? '↓ Newest' : '↑ Oldest'}
+              </button>
+            </label>
+          </div>
         </div>
+        {showFilters && <div className="prs-side prs-side-inline">{filters}</div>}
+        {prs.isError && <Empty>{(prs.error as Error).message}</Empty>}
+        {prs.isSuccess && (shown.length ? (
+          <div className="table-scroll"><table>
+            <thead><tr><th>PR</th><th>Watching</th><th>Status</th><th className="actions">Actions</th></tr></thead>
+            <tbody>{shown.map((p) => <Row key={p.id} p={p} />)}</tbody>
+          </table></div>
+        ) : (
+          <Empty>
+            {list.length ? <>Nothing matches these filters. {filtered && (
+              <button className="link" onClick={() => update({ repo: null, hidden: [], filter: 'all' })}>Clear filters</button>
+            )}</> : 'No PRs watched yet. Paste one above.'}
+          </Empty>
+        ))}
       </div>
-      {prs.isError && <Empty>{(prs.error as Error).message}</Empty>}
-      {prs.isSuccess && (shown.length ? (
-        <table>
-          <thead><tr><th>PR</th><th>Watching</th><th>Status</th><th className="actions">Actions</th></tr></thead>
-          <tbody>{shown.map((p) => <Row key={p.id} p={p} />)}</tbody>
-        </table>
-      ) : (
-        <Empty>{list.length ? 'Nothing matches this filter.' : 'No PRs watched yet. Paste one above.'}</Empty>
-      ))}
-    </>
+    </div>
   );
 }
 
@@ -49,6 +207,9 @@ function Row({ p }: { p: PR }) {
       <td>
         <a href={prURL(p)} target="_blank" rel="noopener">{prRef(p)}</a>
         <span className="title">{p.snapshot?.title}</span>
+        <div className="muted small">
+          created <Time ts={prOpened(p)}>{ago(prOpened(p))}</Time>, updated <Time ts={prUpdated(p)}>{ago(prUpdated(p))}</Time>
+        </div>
       </td>
       <td>
         <Pill status={watchState(p)} />
