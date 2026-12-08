@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api } from '../api';
-import { ActionButton, CIPill, Empty, PagerBar, Pill, SettingsLink, TrackPill, Tabs, Time, useServerPage, useToast } from '../components';
+import { ActionButton, CIPill, Empty, PagerBar, Pill, SettingsLink, Tabs, TrackIcon, trackLabel, Time, useServerPage, useToast } from '../components';
 import { ago, human, prRef, tracking } from '../format';
 import type { AgentSession, CIRun, PRDetail, RuleInfo, Snapshot } from '../types';
 import { TaskTable } from './Tasks';
@@ -31,10 +31,12 @@ export function PRPage() {
       <div className="pr-head">
         <div className="pr-title">
           <h1><a className="title-link" href={p.url} target="_blank" rel="noopener">{s?.title || prRef(p)}</a>{s?.title && <> <span className="pr-num">#{p.number}</span></>}</h1>
-          <TrackPill state={ws} />
-          <span className="muted small">
-            checked <Time ts={p.last_checked}>{ago(p.last_checked)}</Time>
-            {ws === 'active' && <>, next <Time ts={p.next_check}>{ago(p.next_check)}</Time></>}
+          <span className="muted small track-name">
+            <TrackIcon state={ws} />
+            <span>
+              {trackLabel[ws]} · checked <Time ts={p.last_checked}>{ago(p.last_checked)}</Time>
+              {ws === 'active' && <>, next <Time ts={p.next_check}>{ago(p.next_check)}</Time></>}
+            </span>
           </span>
         </div>
         <WatchActions p={p} variant="menu" onRemoved={() => navigate('/')} />

@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { WatchActions } from '../WatchActions';
 import { api } from '../api';
-import { CIPill, Empty, Pill, Time, TrackPill, useToast } from '../components';
+import { CIPill, Empty, Pill, Time, TrackIcon, trackLabel, useToast } from '../components';
 import { TRACKING, ago, needsAttention, prOpened, prRef, prUpdated, prURL, repoKey, repoName, tracking } from '../format';
 import type { PR } from '../types';
 
@@ -154,7 +154,7 @@ export function PRsPage() {
             <li key={s}>
               <label className="side-item check">
                 <input type="checkbox" checked={!view.hiddenTracking.includes(s)} onChange={() => update({ hiddenTracking: toggle(view.hiddenTracking, s) })} />
-                <span className="side-name"><TrackPill state={s} /></span>
+                <span className="side-name track-name"><TrackIcon state={s} />{trackLabel[s]}</span>
                 <span className="side-count">{trackingCounts.get(s) ?? 0}</span>
               </label>
             </li>
@@ -233,10 +233,11 @@ export function PRsPage() {
         {prs.isSuccess && (shown.length ? (
           <div className="table-scroll"><table>
             <thead><tr>
+              <th className="track-cell"><span className="sr-only">Tracking</span></th>
               <th>PR</th>
               <SortHeader col="created" view={view} update={update}>Created</SortHeader>
               <SortHeader col="updated" view={view} update={update}>Updated</SortHeader>
-              <th>Status</th><th>CI</th><th>Tracking</th><th className="actions">Actions</th>
+              <th>Status</th><th>CI</th><th className="actions">Actions</th>
             </tr></thead>
             <tbody>{shown.map((p) => <Row key={p.id} p={p} />)}</tbody>
           </table></div>
@@ -268,10 +269,26 @@ function SortHeader({ col, view, update, children }: {
   );
 }
 
+/** Popover text for a PR's tracking icon. */
+export function TrackTip({ p }: { p: PR }) {
+  const t = tracking(p);
+  return (
+    <>
+      <strong>{trackLabel[t]}</strong>
+      <span>{{ active: 'Checked on schedule.', paused: 'Not checked until resumed.', done: 'Merged or closed; no longer checked.' }[t]}</span>
+      <span className="muted">
+        Last checked <Time ts={p.last_checked}>{ago(p.last_checked)}</Time>
+        {t === 'active' && <>, next <Time ts={p.next_check}>{ago(p.next_check)}</Time></>}
+      </span>
+    </>
+  );
+}
+
 function Row({ p }: { p: PR }) {
   const navigate = useNavigate();
   return (
     <tr className="click" onClick={(e) => { if (!(e.target as HTMLElement).closest('a')) navigate(`/pr/${p.id}`); }}>
+      <td className="track-cell"><TrackIcon state={tracking(p)} tip={<TrackTip p={p} />} /></td>
       <td>
         <a className="pr-link" href={prURL(p)} target="_blank" rel="noopener" title={prRef(p)}>{p.snapshot?.title || prRef(p)}</a>{p.snapshot?.title && <> <span className="pr-num">#{p.number}</span></>}
         {p.snapshot?.head_ref && (
@@ -293,13 +310,6 @@ function Row({ p }: { p: PR }) {
       <td>
         <CIPill ci={p.ci_status} />
         {p.ci_status === 'failure' || p.ci_status === 'pending' ? <div className="muted small">{p.ci_summary}</div> : null}
-      </td>
-      <td>
-        <TrackPill state={tracking(p)} />
-        <div className="muted small">
-          checked <Time ts={p.last_checked}>{ago(p.last_checked)}</Time>
-          {tracking(p) === 'active' && <>, next <Time ts={p.next_check}>{ago(p.next_check)}</Time></>}
-        </div>
       </td>
       <td className="actions"><WatchActions p={p} variant="menu" /></td>
     </tr>
