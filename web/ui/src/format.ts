@@ -34,11 +34,14 @@ export const needsAttention = (p: PR) =>
   !p.paused && (p.ci_status === 'failure' || ['conflict', 'changes_requested', 'unresolved_comments', 'error'].includes(p.status));
 
 /**
- * Whether watchcat is still checking the PR, separate from the PR's own
- * state: merged and closed PRs are auto-paused, so they show "stopped".
+ * Tracking state: whether watchcat is still checking the PR, separate from
+ * the PR's own state. Merged and closed PRs are paused automatically, so
+ * they show "done".
  */
-export const watchState = (p: PR): 'watching' | 'paused' | 'stopped' =>
-  isFinished(p) ? 'stopped' : p.paused ? 'paused' : 'watching';
+export type Tracking = 'active' | 'paused' | 'done';
+export const TRACKING: Tracking[] = ['active', 'paused', 'done'];
+export const tracking = (p: PR): Tracking =>
+  isFinished(p) ? 'done' : p.paused ? 'paused' : 'active';
 
 /** Repository a PR belongs to, as shown in lists. Key includes the host. */
 export const repoKey = (p: PR) => `${p.host}/${p.owner}/${p.repo}`;

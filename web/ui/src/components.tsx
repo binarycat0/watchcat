@@ -12,7 +12,6 @@ const statusTone: Record<string, Tone> = {
   on: 'ok', 'dry-run': 'info', off: 'idle', warn: 'warn', fail: 'err', skip: 'idle',
   success: 'ok', failure: 'err', cancelled: 'err', timed_out: 'err', superseded: 'idle', skipped: 'idle', neutral: 'idle',
   open: 'info',
-  watching: 'ok', stopped: 'idle',
 };
 const statusLabel: Record<string, string> = {
   changes_requested: 'changes requested', unresolved_comments: 'unresolved comments',
@@ -23,6 +22,16 @@ const ciPill: Record<string, [Tone, string]> = {
   success: ['ok', 'CI passed'], failure: ['err', 'CI failed'], pending: ['info', 'CI running'],
   none: ['idle', 'no CI'], unknown: ['idle', 'CI unknown'],
 };
+/** Tracking state words and tones (see tracking in format.ts). */
+const trackPill: Record<string, [Tone, string]> = {
+  active: ['ok', 'active'], paused: ['idle', 'paused'], done: ['idle', 'done'],
+};
+
+export function TrackPill({ state }: { state: string }) {
+  const [tone, label] = trackPill[state] ?? ['idle', state];
+  return <span className={`pill ${tone}`}>{label}</span>;
+}
+
 export const ciLabel = (ci: string) => ciPill[ci]?.[1] ?? 'CI ' + ci;
 
 /** Words for health statuses: the API keeps ok/warn/fail, people read these. */

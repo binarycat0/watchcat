@@ -3,11 +3,11 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { WatchActions } from '../WatchActions';
 import { api } from '../api';
-import { CIPill, Empty, Pill, Time, useToast } from '../components';
-import { ago, needsAttention, prOpened, prRef, prUpdated, prURL, repoKey, repoName, watchState } from '../format';
+import { CIPill, Empty, Pill, Time, TrackPill, useToast } from '../components';
+import { TRACKING, ago, needsAttention, prOpened, prRef, prUpdated, prURL, repoKey, repoName, tracking } from '../format';
 import type { PR } from '../types';
 
-type Filter = 'all' | 'attention' | 'paused';
+type Filter = 'all' | 'attention';
 type Sort = 'updated' | 'created';
 type Dir = 'desc' | 'asc';
 
@@ -16,12 +16,13 @@ interface View {
   repo: string | null; // repoKey, null = all repositories
   hidden: string[]; // PR statuses not shown
   hiddenCI: string[]; // CI statuses not shown
+  hiddenTracking: string[]; // tracking states not shown
   filter: Filter;
   sort: Sort;
   dir: Dir;
 }
 
-const DEFAULT_VIEW: View = { repo: null, hidden: [], hiddenCI: [], filter: 'all', sort: 'updated', dir: 'desc' };
+const DEFAULT_VIEW: View = { repo: null, hidden: [], hiddenCI: [], hiddenTracking: [], filter: 'all', sort: 'updated', dir: 'desc' };
 const VIEW_KEY = 'watchcat.prs.view';
 
 // PR statuses in the order the sidebar lists them: open ones by urgency, then finished.
@@ -41,7 +42,8 @@ function loadView(): View {
       repo: typeof v.repo === 'string' ? v.repo : null,
       hidden: strings(v.hidden),
       hiddenCI: strings(v.hiddenCI),
-      filter: ['all', 'attention', 'paused'].includes(v.filter) ? v.filter : DEFAULT_VIEW.filter,
+      hiddenTracking: strings(v.hiddenTracking),
+      filter: ['all', 'attention'].includes(v.filter) ? v.filter : DEFAULT_VIEW.filter,
       sort: ['updated', 'created'].includes(v.sort) ? v.sort : DEFAULT_VIEW.sort,
       dir: ['desc', 'asc'].includes(v.dir) ? v.dir : DEFAULT_VIEW.dir,
     };
@@ -90,23 +92,27 @@ export function PRsPage() {
   const repo = view.repo && repos.has(view.repo) ? view.repo : null;
   const inRepo = list.filter((p) => !repo || repoKey(p) === repo);
 
-  // Each list counts the PRs the other one lets through, so the numbers
-  // match what turning a status on would show.
-  const statusCounts = countBy(inRepo.filter((p) => !view.hiddenCI.includes(p.ci_status)), (p) => p.status);
-  const ciCounts = countBy(inRepo.filter((p) => !view.hidden.includes(p.status)), (p) => p.ci_status);
+  // Each list counts the PRs the other lists let through, so the numbers
+  // match what turning a value on would show.
+  const passes = (p: PR, skip: 'status' | 'ci' | 'tracking') =>
+    (skip === 'status' || !view.hidden.includes(p.status)) &&
+    (skip === 'ci' || !view.hiddenCI.includes(p.ci_status)) &&
+    (skip === 'tracking' || !view.hiddenTracking.includes(tracking(p)));
+  const statusCounts = countBy(inRepo.filter((p) => passes(p, 'status')), (p) => p.status);
+  const ciCounts = countBy(inRepo.filter((p) => passes(p, 'ci')), (p) => p.ci_status);
+  const trackingCounts = countBy(inRepo.filter((p) => passes(p, 'tracking')), tracking);
   // Hidden statuses stay listed with 0 so they can be turned back on.
   const statuses = [...new Set([...countBy(inRepo, (p) => p.status).keys(), ...view.hidden])].sort(byOrder(STATUS_ORDER));
   const ciStatuses = [...new Set([...countBy(inRepo, (p) => p.ci_status).keys(), ...view.hiddenCI])].sort(byOrder(CI_ORDER));
-  const visible = inRepo.filter((p) => !view.hidden.includes(p.status) && !view.hiddenCI.includes(p.ci_status));
+  const visible = inRepo.filter((p) => passes(p, 'status') && passes(p, 'ci') && passes(p, 'tracking'));
 
   const counts = {
     all: visible.length,
     attention: visible.filter(needsAttention).length,
-    paused: visible.filter((p) => watchState(p) === 'paused').length,
   };
   const when = view.sort === 'updated' ? prUpdated : prOpened;
   const shown = visible
-    .filter((p) => view.filter === 'all' || (view.filter === 'attention' ? needsAttention(p) : watchState(p) === 'paused'))
+    .filter((p) => view.filter === 'all' || needsAttention(p))
     .sort((a, b) => {
       const d = new Date(when(a)).getTime() - new Date(when(b)).getTime();
       return (view.dir === 'asc' ? d : -d) || a.id - b.id;
@@ -114,7 +120,7 @@ export function PRsPage() {
 
   const toggle = (list: string[], s: string) => (list.includes(s) ? list.filter((h) => h !== s) : [...list, s]);
   const onlyOpen = FINISHED.every((s) => view.hidden.includes(s)) && view.hidden.length === FINISHED.length;
-  const filtered = repo !== null || view.hidden.length > 0 || view.hiddenCI.length > 0 || view.filter !== 'all';
+  const filtered = repo !== null || view.hidden.length > 0 || view.hiddenCI.length > 0 || view.hiddenTracking.length > 0 || view.filter !== 'all';
 
   const filters = (
     <>
@@ -132,6 +138,25 @@ export function PRsPage() {
                 onClick={() => update({ repo: repo === key ? null : key })}>
                 <span className="side-name">{r.name}</span><span className="side-count">{r.count}</span>
               </button>
+            </li>
+          ))}
+        </ul>
+      </section>
+      <section>
+        <div className="side-head">
+          <h2>Tracking</h2>
+          <span className="side-presets">
+            <button className={`link ${view.hiddenTracking.length === 0 ? 'on' : ''}`} onClick={() => update({ hiddenTracking: [] })}>All</button>
+          </span>
+        </div>
+        <ul className="side-list">
+          {TRACKING.map((s) => (
+            <li key={s}>
+              <label className="side-item check">
+                <input type="checkbox" checked={!view.hiddenTracking.includes(s)} onChange={() => update({ hiddenTracking: toggle(view.hiddenTracking, s) })} />
+                <span className="side-name"><TrackPill state={s} /></span>
+                <span className="side-count">{trackingCounts.get(s) ?? 0}</span>
+              </label>
             </li>
           ))}
         </ul>
@@ -179,7 +204,7 @@ export function PRsPage() {
       </section>
     </>
   );
-  const active = (repo !== null ? 1 : 0) + view.hidden.length + view.hiddenCI.length;
+  const active = (repo !== null ? 1 : 0) + view.hidden.length + view.hiddenCI.length + view.hiddenTracking.length;
 
   return (
     <div className="prs-page">
@@ -191,9 +216,9 @@ export function PRsPage() {
           <AddForm />
           <div className="list-controls">
             <div className="chips">
-              {(['all', 'attention', 'paused'] as Filter[]).map((f) => (
+              {(['all', 'attention'] as Filter[]).map((f) => (
                 <button key={f} className={`chip ${view.filter === f ? 'on' : ''}`} onClick={() => update({ filter: f })}>
-                  {{ all: 'All', attention: 'Needs attention', paused: 'Paused' }[f]} {counts[f]}
+                  {{ all: 'All', attention: 'Needs attention' }[f]} {counts[f]}
                 </button>
               ))}
             </div>
@@ -218,13 +243,13 @@ export function PRsPage() {
         {prs.isError && <Empty>{(prs.error as Error).message}</Empty>}
         {prs.isSuccess && (shown.length ? (
           <div className="table-scroll"><table>
-            <thead><tr><th>PR</th><th>Watching</th><th>Status</th><th>CI</th><th className="actions">Actions</th></tr></thead>
+            <thead><tr><th>PR</th><th>Tracking</th><th>Status</th><th>CI</th><th className="actions">Actions</th></tr></thead>
             <tbody>{shown.map((p) => <Row key={p.id} p={p} />)}</tbody>
           </table></div>
         ) : (
           <Empty>
             {list.length ? <>Nothing matches these filters. {filtered && (
-              <button className="link" onClick={() => update({ repo: null, hidden: [], hiddenCI: [], filter: 'all' })}>Clear filters</button>
+              <button className="link" onClick={() => update({ repo: null, hidden: [], hiddenCI: [], hiddenTracking: [], filter: 'all' })}>Clear filters</button>
             )}</> : 'No PRs watched yet. Paste one above.'}
           </Empty>
         ))}
@@ -252,10 +277,10 @@ function Row({ p }: { p: PR }) {
         </div>
       </td>
       <td>
-        <Pill status={watchState(p)} />
+        <TrackPill state={tracking(p)} />
         <div className="muted small">
           checked <Time ts={p.last_checked}>{ago(p.last_checked)}</Time>
-          {watchState(p) === 'watching' && <>, next <Time ts={p.next_check}>{ago(p.next_check)}</Time></>}
+          {tracking(p) === 'active' && <>, next <Time ts={p.next_check}>{ago(p.next_check)}</Time></>}
         </div>
       </td>
       <td>
