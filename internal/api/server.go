@@ -84,6 +84,16 @@ type PRDetail struct {
 	core.PR
 	URL    string       `json:"url"`
 	Events []core.Event `json:"events"`
+	// Sessions are every agent session the PR has been linked to, the
+	// current one first.
+	Sessions []core.PRSession `json:"sessions"`
+}
+
+// BindResponse answers PUT /prs/{id}/agent.
+type BindResponse struct {
+	Session  string `json:"session"`
+	Worktree string `json:"worktree"`
+	Previous string `json:"previous,omitempty"` // the session linked before, if any
 }
 
 type addRequest struct {
@@ -166,7 +176,12 @@ func (s *Server) Handler(pid int) http.Handler {
 			writeErr(w, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, PRDetail{PR: pr, URL: pr.URL(), Events: evs})
+		sessions, err := s.Store.Sessions(r.Context(), pr.ID)
+		if err != nil {
+			writeErr(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, PRDetail{PR: pr, URL: pr.URL(), Events: evs, Sessions: sessions})
 	}))
 	mux.HandleFunc("DELETE /api/v1/prs/{id}", s.withPR(func(w http.ResponseWriter, r *http.Request, pr core.PR) {
 		if err := s.Store.RemovePR(r.Context(), pr.ID); err != nil {
@@ -220,16 +235,24 @@ func (s *Server) Handler(pid int) http.Handler {
 		if req.Session == "" {
 			req.Worktree = ""
 		}
-		if err := s.Store.SetAgentSession(r.Context(), pr.ID, req.Session, req.Worktree); err != nil {
+		prev, err := s.Store.SetAgentSession(r.Context(), pr.ID, req.Session, req.Worktree)
+		if err != nil {
 			writeErr(w, err)
 			return
 		}
-		msg := "linked to agent session " + req.Session + " in " + req.Worktree
-		if req.Session == "" {
+		var msg string
+		switch {
+		case req.Session == "" && prev != "":
+			msg = "agent session " + prev + " unlinked"
+		case req.Session == "":
 			msg = "agent session unlinked"
+		case prev != "" && prev != req.Session:
+			msg = "reassigned from agent session " + prev + " to " + req.Session + " in " + req.Worktree
+		default:
+			msg = "linked to agent session " + req.Session + " in " + req.Worktree
 		}
 		s.Store.AddEvent(r.Context(), pr.ID, "agent", msg)
-		w.WriteHeader(http.StatusNoContent)
+		writeJSON(w, http.StatusOK, BindResponse{Session: req.Session, Worktree: req.Worktree, Previous: prev})
 	}))
 	// Send a prompt to the PR's agent session now. It obeys the mode of the
 	// matching rule (ci_failed / review_threads): only "on" really sends;

@@ -38,8 +38,15 @@ watchcat pr prompt-ci https://github.com/owner/repo/pull/123   # send the CI-fai
 watchcat pr unbind https://github.com/owner/repo/pull/123
 ```
 
+Binding a different session reassigns the PR: prompts go to the new session
+from then on. Each PR keeps a session history: every session it has been
+linked to, when, and how many prompts each one got. `watchcat pr show` and
+the PR page (Automations tab) list it, and `watchcat pr list` shows each PR's
+current session.
+
 or pick the session on the PR page, or let the agent do it through the
-[MCP server](mcp.md). A link is only accepted if the agent reports the
+[MCP server](mcp.md), which can also find a PR another session opened and
+take it over. A link is only accepted if the agent reports the
 session exists and works in that worktree. How watchcat reaches the agent is
 in [Configuration](configuration/index.md#ai-agent-opencode). Prompts are queued into the
 session and never retried automatically, so the agent never gets the same

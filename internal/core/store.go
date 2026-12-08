@@ -122,6 +122,19 @@ var migrations = []string{
 		UNIQUE (pr_id, run_key)
 	);
 	CREATE INDEX ci_runs_started ON ci_runs(started_at);`,
+
+	// 7: every agent session a PR has been linked to, and the prompts each got.
+	`CREATE TABLE pr_sessions (
+		pr_id          INTEGER NOT NULL REFERENCES prs(id) ON DELETE CASCADE,
+		session        TEXT NOT NULL,
+		worktree       TEXT NOT NULL DEFAULT '',
+		first_linked   INTEGER NOT NULL,
+		last_linked    INTEGER NOT NULL,
+		unlinked       INTEGER,
+		prompts        INTEGER NOT NULL DEFAULT 0,
+		last_prompt    INTEGER,
+		PRIMARY KEY (pr_id, session)
+	);`,
 }
 
 // Open opens (creating if needed) the database at path and applies migrations.
@@ -298,19 +311,6 @@ func (s *Store) RemovePR(ctx context.Context, id int64) error {
 
 func (s *Store) SetPaused(ctx context.Context, id int64, paused bool) error {
 	res, err := s.db.ExecContext(ctx, `UPDATE prs SET paused = ? WHERE id = ?`, paused, id)
-	if err != nil {
-		return err
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return ErrNotFound
-	}
-	return nil
-}
-
-// SetAgentSession links a PR to the agent session that owns it and the
-// worktree that session works in ("" for both unlinks).
-func (s *Store) SetAgentSession(ctx context.Context, id int64, session, worktree string) error {
-	res, err := s.db.ExecContext(ctx, `UPDATE prs SET agent_session = ?, agent_worktree = ? WHERE id = ?`, session, worktree, id)
 	if err != nil {
 		return err
 	}

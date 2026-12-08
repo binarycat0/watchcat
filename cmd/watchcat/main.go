@@ -27,13 +27,14 @@ Usage:
   watchcat daemon                   run the daemon in the foreground
   watchcat status                   show daemon status
   watchcat pr add <url>             watch a PR by its URL
-  watchcat pr list                  list watched PRs
+  watchcat pr list                  list watched PRs with tracking state and linked session
   watchcat pr show <id|url>         show a PR and its history
   watchcat pr remove <id|url>       stop watching a PR
   watchcat pr check <id|url>        check a PR now
   watchcat pr retrigger <id|url>    re-run failed CI jobs
   watchcat pr bind <id|url> --session ses_... [--worktree /path]
-                                    link a PR to the opencode session working on it (unbind to remove)
+                                    link a PR to the opencode session working on it; another session
+                                    reassigns it (unbind to remove)
   watchcat stats [--days N]         PR lifecycle stats: counts, time to merge, CI failures (p50/p95)
   watchcat mcp                      MCP server on stdio for AI agents (add to opencode's config)
   watchcat agent sessions           list open opencode sessions and their worktrees

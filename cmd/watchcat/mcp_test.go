@@ -116,3 +116,60 @@ func TestMCPDaemonDown(t *testing.T) {
 		t.Fatalf("%v", err)
 	}
 }
+
+func TestMCPListAndReassign(t *testing.T) {
+	oldWT, newWT := t.TempDir(), t.TempDir()
+	sessions := []agent.Session{
+		{ID: "ses_old", Title: "original", Directory: oldWT},
+		{ID: "ses_new", Title: "new chat", Directory: newWT},
+	}
+	old, store := newMCPTest(t, sessions, oldWT)
+	ctx := context.Background()
+	url := "https://github.com/o/r/pull/7"
+	if _, err := old.watchPR(ctx, args(map[string]string{"pr": url})); err != nil {
+		t.Fatal(err)
+	}
+	pr, _ := store.FindPR(ctx, core.PRRef{Host: "github.com", Owner: "o", Repo: "r", Number: 7})
+	snap := core.Snapshot{Title: "Fix login redirect", State: "OPEN", HeadRef: "fix-login"}
+	store.RecordCheck(ctx, pr.ID, core.CheckResult{Status: core.StatusOpen, Snapshot: &snap}, time.Now(), time.Now())
+	done, _ := store.AddPR(ctx, core.PRRef{Host: "github.com", Owner: "o", Repo: "r", Number: 8})
+	store.RecordCheck(ctx, done.ID, core.CheckResult{Status: core.StatusMerged, Snapshot: &core.Snapshot{Title: "Old login work", State: "MERGED"}}, time.Now(), time.Now())
+
+	// A new session in another directory sees the PR it didn't create.
+	fresh := &mcpTools{cl: old.cl, cwd: newWT}
+	if out, _ := fresh.myPRs(ctx, args(nil)); strings.Contains(out, "o/r#7") {
+		t.Fatalf("my_prs should not list another session's PR: %q", out)
+	}
+	out, err := fresh.listPRs(ctx, args(map[string]string{"query": "login"}))
+	if err != nil || !strings.Contains(out, "o/r#7") || !strings.Contains(out, "Fix login redirect") ||
+		!strings.Contains(out, "linked session: ses_old") || strings.Contains(out, "o/r#8") || !strings.Contains(out, "1 more PRs") {
+		t.Fatalf("list_prs: %q %v", out, err)
+	}
+	if out, _ := fresh.listPRs(ctx, args(map[string]string{"tracking": "done"})); !strings.Contains(out, "o/r#8") || strings.Contains(out, "o/r#7") {
+		t.Fatalf("list_prs done: %q", out)
+	}
+	if out, _ := fresh.listPRs(ctx, args(map[string]string{"repo": "x/y", "tracking": "all"})); !strings.Contains(out, "No tracked PRs match") {
+		t.Fatalf("list_prs repo: %q", out)
+	}
+	if _, err := fresh.listPRs(ctx, args(map[string]string{"tracking": "bogus"})); err == nil {
+		t.Fatal("bad tracking must fail")
+	}
+
+	out, err = fresh.reassignPR(ctx, args(map[string]string{"pr": url}))
+	if err != nil || !strings.Contains(out, "from session ses_old to ses_new") {
+		t.Fatalf("reassign: %q %v", out, err)
+	}
+	if pr, _ = store.GetPR(ctx, pr.ID); pr.AgentSession != "ses_new" || pr.AgentWorktree != newWT {
+		t.Fatalf("after reassign: %+v", pr)
+	}
+	if out, _ := fresh.listPRs(ctx, args(nil)); !strings.Contains(out, "ses_new (this session)") {
+		t.Fatalf("list_prs should mark the caller's PR: %q", out)
+	}
+	out, err = fresh.prStatus(ctx, args(map[string]string{"pr": url}))
+	if err != nil || !strings.Contains(out, "session history: ses_new (linked") || !strings.Contains(out, "session history: ses_old (earlier session") {
+		t.Fatalf("pr_status history: %q %v", out, err)
+	}
+	if out, _ := fresh.reassignPR(ctx, args(map[string]string{"pr": url})); !strings.Contains(out, "already linked") {
+		t.Fatalf("reassign again: %q", out)
+	}
+}

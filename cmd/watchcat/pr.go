@@ -135,13 +135,9 @@ func cmdPR(e env, args []string) error {
 		}
 		// tabwriter aligns columns, like str.ljust across rows.
 		w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
-		fmt.Fprintln(w, "ID\tPR\tSTATUS\tCI\tLAST CHECKED\tSUMMARY")
+		fmt.Fprintln(w, "ID\tPR\tTRACKING\tSTATUS\tCI\tSESSION\tLAST CHECKED\tSUMMARY")
 		for _, p := range prs {
-			status := p.Status
-			if p.Paused {
-				status = "paused"
-			}
-			fmt.Fprintf(w, "%d\t%s\t%s\t%s\t%s\t%s\n", p.ID, p.Ref(), status, p.CIStatus, ago(p.LastChecked), p.Summary)
+			fmt.Fprintf(w, "%d\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", p.ID, p.Ref(), p.Tracking(), p.Status, p.CIStatus, orDash(p.AgentSession), ago(p.LastChecked), p.Summary)
 		}
 		return w.Flush()
 	}
@@ -185,8 +181,18 @@ func cmdPR(e env, args []string) error {
 		}
 		fmt.Printf("status:  %s %s\n", d.Status, d.Summary)
 		fmt.Printf("CI:      %s %s\n", d.CIStatus, d.CISummary)
-		fmt.Printf("paused:  %v\n", d.Paused)
+		fmt.Printf("tracking: %s\n", d.Tracking())
 		fmt.Printf("checked: %s, next in %s\n", ago(d.LastChecked), time.Until(d.NextCheck).Round(time.Second))
+		if len(d.Sessions) > 0 {
+			fmt.Println("sessions:")
+			for _, s := range d.Sessions {
+				state := "current"
+				if s.Unlinked != nil {
+					state = "unlinked " + ago(s.Unlinked)
+				}
+				fmt.Printf("  %s  %-24s %s, %d prompts, in %s\n", s.FirstLinked.Format("2006-01-02 15:04:05"), s.Session, state, s.Prompts, orDash(s.Worktree))
+			}
+		}
 		fmt.Println("history:")
 		for _, ev := range d.Events {
 			fmt.Printf("  %s  %-8s %s\n", ev.CreatedAt.Format("2006-01-02 15:04:05"), ev.Kind, ev.Message)
@@ -257,17 +263,17 @@ func cmdBind(c context.Context, cl *api.Client, sub string, args []string) error
 	if err != nil {
 		return err
 	}
-	if err := cl.BindAgent(c, id, *session, *worktree); err != nil {
+	r, err := cl.BindAgent(c, id, *session, *worktree)
+	if err != nil {
 		return err
 	}
-	if *session == "" {
+	switch {
+	case *session == "":
 		fmt.Println("unlinked", ref)
-	} else {
-		d, err := cl.GetPR(c, id)
-		if err != nil {
-			return err
-		}
-		fmt.Printf("linked %s to session %s in %s\n", ref, *session, d.AgentWorktree)
+	case r.Previous != "" && r.Previous != *session:
+		fmt.Printf("reassigned %s from session %s to %s in %s\n", ref, r.Previous, *session, r.Worktree)
+	default:
+		fmt.Printf("linked %s to session %s in %s\n", ref, *session, r.Worktree)
 	}
 	return nil
 }

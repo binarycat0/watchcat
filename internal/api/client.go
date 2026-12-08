@@ -107,10 +107,12 @@ func (c *Client) CheckNow(ctx context.Context, id int64) error {
 }
 
 // BindAgent links a PR to an agent session and its worktree ("" = take it
-// from the session); an empty session unlinks.
-func (c *Client) BindAgent(ctx context.Context, id int64, session, worktree string) error {
-	return c.do(ctx, "PUT", fmt.Sprintf("/api/v1/prs/%d/agent", id),
-		map[string]string{"session": session, "worktree": worktree}, nil)
+// from the session); an empty session unlinks. Linking a different session
+// reassigns the PR; the response names the session linked before.
+func (c *Client) BindAgent(ctx context.Context, id int64, session, worktree string) (BindResponse, error) {
+	var r BindResponse
+	return r, c.do(ctx, "PUT", fmt.Sprintf("/api/v1/prs/%d/agent", id),
+		map[string]string{"session": session, "worktree": worktree}, &r)
 }
 
 // PromptAgent queues a ci_failed or review_threads prompt to the PR's

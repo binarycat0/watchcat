@@ -132,3 +132,41 @@ func TestReopenKeepsData(t *testing.T) {
 		t.Fatalf("got %d PRs after reopen", len(prs))
 	}
 }
+
+func TestSessionHistory(t *testing.T) {
+	s := openTest(t)
+	ctx := context.Background()
+	pr, _ := s.AddPR(ctx, PRRef{Host: "github.com", Owner: "o", Repo: "r", Number: 1})
+
+	if prev, err := s.SetAgentSession(ctx, pr.ID, "ses_a", "/a"); err != nil || prev != "" {
+		t.Fatalf("first link: %q %v", prev, err)
+	}
+	s.RecordPrompt(ctx, pr.ID, "ses_a")
+	if prev, _ := s.SetAgentSession(ctx, pr.ID, "ses_b", "/b"); prev != "ses_a" {
+		t.Fatalf("reassign should return the previous session, got %q", prev)
+	}
+	ss, err := s.Sessions(ctx, pr.ID)
+	if err != nil || len(ss) != 2 {
+		t.Fatalf("%+v %v", ss, err)
+	}
+	if !ss[0].Current || ss[0].Session != "ses_b" || ss[0].Worktree != "/b" {
+		t.Fatalf("current session first: %+v", ss[0])
+	}
+	if ss[1].Current || ss[1].Unlinked == nil || ss[1].Prompts != 1 || ss[1].LastPrompt == nil {
+		t.Fatalf("earlier session: %+v", ss[1])
+	}
+
+	// Linking an earlier session again makes it current, without a new row.
+	s.SetAgentSession(ctx, pr.ID, "ses_a", "/a")
+	if ss, _ = s.Sessions(ctx, pr.ID); len(ss) != 2 || ss[0].Session != "ses_a" || !ss[0].Current || ss[1].Current {
+		t.Fatalf("relink: %+v", ss)
+	}
+	// Unlinking leaves no current session.
+	s.SetAgentSession(ctx, pr.ID, "", "")
+	if ss, _ = s.Sessions(ctx, pr.ID); ss[0].Current || ss[1].Current {
+		t.Fatalf("unlink: %+v", ss)
+	}
+	if _, err := s.SetAgentSession(ctx, 999, "ses_a", ""); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("missing PR: %v", err)
+	}
+}

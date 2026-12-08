@@ -264,23 +264,27 @@ func TestBindAgentValidates(t *testing.T) {
 	if ss, err := cl.AgentSessions(ctx); err != nil || len(ss) != 1 {
 		t.Fatalf("sessions: %v %v", ss, err)
 	}
-	if err := cl.BindAgent(ctx, pr.ID, "ses_a", ""); err != nil {
+	if _, err := cl.BindAgent(ctx, pr.ID, "ses_a", ""); err != nil {
 		t.Fatal(err)
 	}
 	if d, _ := cl.GetPR(ctx, pr.ID); d.AgentSession != "ses_a" || d.AgentWorktree != "/w/app" {
 		t.Fatalf("worktree should come from the session: %+v", d.PR)
 	}
-	if err := cl.BindAgent(ctx, pr.ID, "ses_a", "/other"); err == nil || !strings.Contains(err.Error(), "works in /w/app") {
+	if _, err := cl.BindAgent(ctx, pr.ID, "ses_a", "/other"); err == nil || !strings.Contains(err.Error(), "works in /w/app") {
 		t.Fatalf("mismatched worktree must be rejected: %v", err)
 	}
-	if err := cl.BindAgent(ctx, pr.ID, "ses_zzz", ""); err == nil {
+	if _, err := cl.BindAgent(ctx, pr.ID, "ses_zzz", ""); err == nil {
 		t.Fatal("unknown session must be rejected")
 	}
-	if err := cl.BindAgent(ctx, pr.ID, "", ""); err != nil {
-		t.Fatal(err)
+	if r, err := cl.BindAgent(ctx, pr.ID, "", ""); err != nil || r.Previous != "ses_a" {
+		t.Fatalf("unbind: %+v %v", r, err)
 	}
-	if d, _ := cl.GetPR(ctx, pr.ID); d.AgentSession != "" || d.AgentWorktree != "" {
+	d, _ := cl.GetPR(ctx, pr.ID)
+	if d.AgentSession != "" || d.AgentWorktree != "" {
 		t.Fatalf("unbind should clear both: %+v", d.PR)
+	}
+	if len(d.Sessions) != 1 || d.Sessions[0].Session != "ses_a" || d.Sessions[0].Current {
+		t.Fatalf("session history should keep the unlinked session: %+v", d.Sessions)
 	}
 }
 

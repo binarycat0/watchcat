@@ -177,6 +177,7 @@ func (h *AgentPrompt) Handle(ctx context.Context, t core.Task) error {
 		return err
 	}
 	h.Store.AddEvent(ctx, pr.ID, "agent", "prompt queued in session "+pr.AgentSession+" ("+inbox+")")
+	h.Store.RecordPrompt(ctx, pr.ID, pr.AgentSession)
 	return h.Store.SetTaskResult(ctx, t.ID, "queued in "+pr.AgentSession+" as "+inbox+":\n\n"+text)
 }
 
