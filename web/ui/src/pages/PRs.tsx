@@ -226,24 +226,18 @@ export function PRsPage() {
               onClick={() => setShowFilters(!showFilters)}>
               Filters{active ? ` (${active})` : ''}
             </button>
-            <label className="sort">
-              <span className="muted small">Sort</span>
-              <select value={view.sort} onChange={(e) => update({ sort: e.target.value as Sort })} aria-label="Sort by">
-                <option value="updated">Updated</option>
-                <option value="created">Created</option>
-              </select>
-              <button type="button" className="dir" onClick={() => update({ dir: view.dir === 'desc' ? 'asc' : 'desc' })}
-                title={view.dir === 'desc' ? 'Newest first' : 'Oldest first'} aria-label={view.dir === 'desc' ? 'Newest first' : 'Oldest first'}>
-                {view.dir === 'desc' ? '↓ Newest' : '↑ Oldest'}
-              </button>
-            </label>
           </div>
         </div>
         {showFilters && <div className="prs-side prs-side-inline">{filters}</div>}
         {prs.isError && <Empty>{(prs.error as Error).message}</Empty>}
         {prs.isSuccess && (shown.length ? (
           <div className="table-scroll"><table>
-            <thead><tr><th>PR</th><th>Tracking</th><th>Status</th><th>CI</th><th className="actions">Actions</th></tr></thead>
+            <thead><tr>
+              <th>PR</th>
+              <SortHeader col="created" view={view} update={update}>Created</SortHeader>
+              <SortHeader col="updated" view={view} update={update}>Updated</SortHeader>
+              <th>Status</th><th>CI</th><th>Tracking</th><th className="actions">Actions</th>
+            </tr></thead>
             <tbody>{shown.map((p) => <Row key={p.id} p={p} />)}</tbody>
           </table></div>
         ) : (
@@ -255,6 +249,22 @@ export function PRsPage() {
         ))}
       </div>
     </div>
+  );
+}
+
+/** Date column header; click to sort by it, click again to flip the order. */
+function SortHeader({ col, view, update, children }: {
+  col: Sort; view: View; update: (patch: Partial<View>) => void; children: string;
+}) {
+  const on = view.sort === col;
+  const next = on && view.dir === 'desc' ? 'asc' : 'desc';
+  return (
+    <th className="sortable" aria-sort={on ? (view.dir === 'desc' ? 'descending' : 'ascending') : 'none'}>
+      <button type="button" className={`sort-head ${on ? 'on' : ''}`} onClick={() => update({ sort: col, dir: on ? next : 'desc' })}
+        title={on ? (view.dir === 'desc' ? 'Newest first' : 'Oldest first') : `Sort by ${children.toLowerCase()}`}>
+        {children}<span className="sort-arrow" aria-hidden="true">{on ? (view.dir === 'desc' ? '↓' : '↑') : '↕'}</span>
+      </button>
+    </th>
   );
 }
 
@@ -272,17 +282,9 @@ function Row({ p }: { p: PR }) {
             </span>
           </div>
         )}
-        <div className="muted small">
-          created <Time ts={prOpened(p)}>{ago(prOpened(p))}</Time>, updated <Time ts={prUpdated(p)}>{ago(prUpdated(p))}</Time>
-        </div>
       </td>
-      <td>
-        <TrackPill state={tracking(p)} />
-        <div className="muted small">
-          checked <Time ts={p.last_checked}>{ago(p.last_checked)}</Time>
-          {tracking(p) === 'active' && <>, next <Time ts={p.next_check}>{ago(p.next_check)}</Time></>}
-        </div>
-      </td>
+      <td className="nowrap"><Time ts={prOpened(p)}>{ago(prOpened(p))}</Time></td>
+      <td className="nowrap"><Time ts={prUpdated(p)}>{ago(prUpdated(p))}</Time></td>
       <td>
         <Pill status={p.status} />
         {/* Closed and merged PRs have the state itself as summary; don't repeat it. */}
@@ -291,6 +293,13 @@ function Row({ p }: { p: PR }) {
       <td>
         <CIPill ci={p.ci_status} />
         {p.ci_status === 'failure' || p.ci_status === 'pending' ? <div className="muted small">{p.ci_summary}</div> : null}
+      </td>
+      <td>
+        <TrackPill state={tracking(p)} />
+        <div className="muted small">
+          checked <Time ts={p.last_checked}>{ago(p.last_checked)}</Time>
+          {tracking(p) === 'active' && <>, next <Time ts={p.next_check}>{ago(p.next_check)}</Time></>}
+        </div>
       </td>
       <td className="actions"><WatchActions p={p} variant="menu" /></td>
     </tr>
