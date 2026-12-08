@@ -376,3 +376,7 @@ main:has(.prs-page) { max-width: 1400px; }
 @media (max-width: 720px) {
   .show-sm { display: block; margin-top: 6px; }
 }
+
+/* The linked agent session's worktree, next to the branches on the PR page. */
+.worktree { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; min-width: 0; }
+.worktree svg { flex: none; }

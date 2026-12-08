@@ -274,7 +274,7 @@ func (t *mcpTools) prStatus(ctx context.Context, raw json.RawMessage) (string, e
 		}
 	}
 	if d.AgentSession != "" {
-		fmt.Fprintf(&b, "linked session: %s\n", d.AgentSession)
+		fmt.Fprintf(&b, "linked session: %s (worktree %s)\n", d.AgentSession, orDash(d.AgentWorktree))
 	} else {
 		b.WriteString("linked session: none\n")
 	}
@@ -380,6 +380,9 @@ func (t *mcpTools) listPRs(ctx context.Context, raw json.RawMessage) (string, er
 			session = p.AgentSession
 			if p.AgentSession == mine {
 				session += " (this session)"
+			}
+			if p.AgentWorktree != "" {
+				session += " in " + p.AgentWorktree
 			}
 		}
 		fmt.Fprintf(&b, "%s %s\n  title: %s\n  branch: %s; tracking: %s; PR %s, CI %s; linked session: %s\n",

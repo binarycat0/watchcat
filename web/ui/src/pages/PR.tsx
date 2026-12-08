@@ -41,12 +41,20 @@ export function PRPage() {
         </div>
         <WatchActions p={p} variant="menu" onRemoved={() => navigate('/')} />
       </div>
-      {s?.head_ref && (
+      {(s?.head_ref || p.agent_worktree) && (
         <div className="pr-meta">
-          <span className="branches mono" title={`${s.head_ref} into ${s.base_ref ?? ''}`}>
-            {s.base_ref && <><span className="branch">{s.base_ref}</span> ← </>}
-            <span className="branch">{s.head_ref}</span>
-          </span>
+          {s?.head_ref && (
+            <span className="branches mono" title={`${s.head_ref} into ${s.base_ref ?? ''}`}>
+              {s.base_ref && <><span className="branch">{s.base_ref}</span> ← </>}
+              <span className="branch">{s.head_ref}</span>
+            </span>
+          )}
+          {p.agent_worktree && (
+            <span className="worktree mono" title={`Worktree of agent session ${p.agent_session ?? ''}`}>
+              <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="M1.75 2A1.75 1.75 0 0 0 0 3.75v8.5C0 13.22.78 14 1.75 14h12.5A1.75 1.75 0 0 0 16 12.25v-7A1.75 1.75 0 0 0 14.25 3.5H7.5l-1.2-1.1a1.75 1.75 0 0 0-1.2-.4H1.75Zm-.25 1.75a.25.25 0 0 1 .25-.25h3.35a.25.25 0 0 1 .17.07L6.6 4.8a.75.75 0 0 0 .5.2h7.15a.25.25 0 0 1 .25.25v7a.25.25 0 0 1-.25.25H1.75a.25.25 0 0 1-.25-.25v-8.5Z" /></svg>
+              <span className="sr-only">Worktree: </span>{p.agent_worktree}
+            </span>
+          )}
         </div>
       )}
       <div className="pr-sub">
