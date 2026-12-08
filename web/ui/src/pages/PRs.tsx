@@ -209,8 +209,8 @@ function Row({ p }: { p: PR }) {
         {p.snapshot?.head_ref && (
           <div className="pr-meta small">
             <span className="branches mono" title={`${p.snapshot.head_ref} into ${p.snapshot.base_ref ?? ''}`}>
+              {p.snapshot.base_ref && <><span className="branch">{p.snapshot.base_ref}</span> ← </>}
               <span className="branch">{p.snapshot.head_ref}</span>
-              {p.snapshot.base_ref && <> → <span className="branch">{p.snapshot.base_ref}</span></>}
             </span>
           </div>
         )}
