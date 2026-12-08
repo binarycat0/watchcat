@@ -8,7 +8,7 @@ import type { AgentSession, CIRun, PRDetail, PRSession, RuleInfo, Snapshot } fro
 import { TaskTable } from './Tasks';
 import { WatchActions } from '../WatchActions';
 
-type Tab = 'history' | 'ci' | 'tasks' | 'automations';
+type Tab = 'ci' | 'automations' | 'history' | 'tasks';
 
 export function PRPage() {
   const id = Number(useParams().id);
@@ -16,7 +16,7 @@ export function PRPage() {
   const rules = useQuery({ queryKey: ['rules', id], queryFn: () => api.rules(id) });
   const runs = useQuery({ queryKey: ['ci-runs', id], queryFn: () => api.ciRuns(id) });
   const [params, setParams] = useSearchParams();
-  const tab = (['history', 'ci', 'tasks', 'automations'].includes(params.get('tab') ?? '') ? params.get('tab') : 'history') as Tab;
+  const tab = (['ci', 'automations', 'history', 'tasks'].includes(params.get('tab') ?? '') ? params.get('tab') : 'ci') as Tab;
   const navigate = useNavigate();
 
   if (pr.isError) return <Empty>{(pr.error as Error).message}</Empty>;
@@ -72,12 +72,12 @@ export function PRPage() {
       <div className="tab-block">
         <Tabs<Tab>
           active={tab}
-          onChange={(t) => setParams(t === 'history' ? {} : { tab: t }, { replace: true })}
+          onChange={(t) => setParams(t === 'ci' ? {} : { tab: t }, { replace: true })}
           tabs={[
-            { key: 'history', label: 'History' },
             { key: 'ci', label: <>CI runs{runs.data?.length ? <span className="tab-note"> · {runs.data.length}</span> : null}</> },
-            { key: 'tasks', label: 'Tasks' },
             { key: 'automations', label: <>Automations{p.agent_session ? <span className="tab-note"> · agent linked</span> : null}</> },
+            { key: 'history', label: 'History' },
+            { key: 'tasks', label: 'Tasks' },
           ]}
         />
         <div className="tab-panel" role="tabpanel">
